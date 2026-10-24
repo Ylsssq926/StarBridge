@@ -131,7 +131,7 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 		// startGroupIndex: 开始搜索的分组索引
 		startGroupIndex := 0
 		crossGroupRetry := common.GetContextKeyBool(param.Ctx, constant.ContextKeyTokenCrossGroupRetry)
-		dailyLimited := false
+		var dailyLimited error
 
 		if lastGroupIndex, exists := common.GetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex); exists {
 			if idx, ok := lastGroupIndex.(int); ok {
@@ -161,8 +161,8 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			)
 			if groupErr != nil {
 				lookupErr = groupErr
-				if errors.Is(groupErr, model.ErrChannelDailyTokenLimit) {
-					dailyLimited = true
+				if model.IsDailyLimitSentinel(groupErr) {
+					dailyLimited = groupErr
 				}
 			}
 			if groupErr != nil || candidate == nil {
@@ -203,8 +203,8 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 			return candidate, autoGroup, nil
 		}
-		if dailyLimited {
-			return nil, param.TokenGroup, model.ErrChannelDailyTokenLimit
+		if dailyLimited != nil {
+			return nil, param.TokenGroup, dailyLimited
 		}
 		return nil, param.TokenGroup, lookupErr
 	}
@@ -325,8 +325,8 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			return nil, "", pinnedChannelUnavailable(pin, http.StatusForbidden, i18n.MsgDistributorChannelDisabled)
 		}
 		if ok, kind := model.ChannelSatisfiesFilters(channel, modelName, constraints.Filters); !ok {
-			if kind == dto.FilterDailyTokenLimit {
-				return nil, "", dailyTokenLimitExceededError(modelName, common.GetContextKeyString(c, constant.ContextKeyUsingGroup), channel)
+			if model.IsDailyLimitKind(kind) {
+				return nil, "", dailyLimitExceededError(kind, modelName, common.GetContextKeyString(c, constant.ContextKeyUsingGroup), channel)
 			}
 			return nil, "", &ChannelSelectError{
 				StatusCode: http.StatusBadRequest, Code: types.ErrorCode(kind), MessageID: i18n.MsgDistributorNoAvailableChannel,
@@ -393,8 +393,8 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			if usingGroup == "auto" {
 				showGroup = fmt.Sprintf("auto(%s)", selectGroup)
 			}
-			if errors.Is(err, model.ErrChannelDailyTokenLimit) {
-				return nil, selectGroup, dailyTokenLimitExceededError(modelName, showGroup, nil)
+			if model.IsDailyLimitSentinel(err) {
+				return nil, selectGroup, dailyLimitExceededError(model.DailyLimitKindFromSentinel(err), modelName, showGroup, nil)
 			}
 			return nil, selectGroup, &ChannelSelectError{
 				StatusCode: http.StatusServiceUnavailable, Code: types.ErrorCodeModelNotFound, MessageID: i18n.MsgDistributorGetChannelFailed,
@@ -413,8 +413,8 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 		}
 	}
 	if ok, kind := model.ChannelSatisfiesFilters(channel, modelName, constraints.Filters); !ok {
-		if kind == dto.FilterDailyTokenLimit {
-			return nil, selectGroup, dailyTokenLimitExceededError(modelName, common.GetContextKeyString(c, constant.ContextKeyUsingGroup), channel)
+		if model.IsDailyLimitKind(kind) {
+			return nil, selectGroup, dailyLimitExceededError(kind, modelName, common.GetContextKeyString(c, constant.ContextKeyUsingGroup), channel)
 		}
 		return nil, selectGroup, &ChannelSelectError{
 			StatusCode: http.StatusServiceUnavailable, Code: types.ErrorCodeModelNotFound, MessageID: i18n.MsgDistributorNoAvailableChannel,
@@ -425,15 +425,23 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 	return channel, selectGroup, nil
 }
 
-func dailyTokenLimitExceededError(modelName, group string, channel *model.Channel) *ChannelSelectError {
-	return &ChannelSelectError{
+// dailyLimitExceededError reports an exhausted per-day budget. Both budgets are
+// "temporarily full" conditions, so they answer 429 with a budget-specific code
+// instead of the 503 used for "no candidate channel at all".
+func dailyLimitExceededError(kind dto.ChannelFilterKind, modelName, group string, channel *model.Channel) *ChannelSelectError {
+	err := &ChannelSelectError{
 		StatusCode: http.StatusTooManyRequests,
 		Code:       types.ErrorCodeChannelDailyTokenLimitExceeded,
 		MessageID:  i18n.MsgDistributorChannelDailyTokenLimitExceeded,
 		Params:     map[string]any{"Group": group, "Model": modelName},
-		FilterKind: dto.FilterDailyTokenLimit,
+		FilterKind: kind,
 		Channel:    channel,
 	}
+	if kind == dto.FilterDailyRequestLimit {
+		err.Code = types.ErrorCodeChannelDailyRequestLimitExceeded
+		err.MessageID = i18n.MsgDistributorChannelDailyRequestLimitExceeded
+	}
+	return err
 }
 
 // Origin-task pins report a fixed code so task polling can tell a retired
