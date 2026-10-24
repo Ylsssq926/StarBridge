@@ -235,6 +235,9 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 	} else {
 		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, quota)
 		model.UpdateChannelUsedQuota(relayInfo.ChannelId, quota)
+		if err := IncreaseChannelDailyTokenUsage(relayInfo.ChannelId, int64(usage.InputTokens+usage.OutputTokens)); err != nil {
+			logger.LogError(ctx, common.LogText("channel daily token usage not recorded: %s", err.Error()))
+		}
 	}
 
 	if err := SettleBilling(ctx, relayInfo, quota); err != nil {
@@ -374,6 +377,9 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 	} else {
 		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, quota)
 		model.UpdateChannelUsedQuota(relayInfo.ChannelId, quota)
+		if err := IncreaseChannelDailyTokenUsage(relayInfo.ChannelId, int64(usage.PromptTokens+usage.CompletionTokens)); err != nil {
+			logger.LogError(ctx, common.LogText("channel daily token usage not recorded: %s", err.Error()))
+		}
 	}
 
 	if err := SettleBilling(ctx, relayInfo, quota); err != nil {

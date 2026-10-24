@@ -39,6 +39,9 @@ type ChannelSettings struct {
 	// RequestPlugins lists the request plugin instances the channel binds,
 	// by instance id, in run order.
 	RequestPlugins []string `json:"request_plugins,omitempty"`
+	// DailyTokenLimit caps billable input + output tokens per channel per local
+	// day. Zero or negative means unlimited.
+	DailyTokenLimit int64 `json:"daily_token_limit,omitempty"`
 }
 
 // BindsTaskPlugin reports whether the channel is bound to the task plugin,
