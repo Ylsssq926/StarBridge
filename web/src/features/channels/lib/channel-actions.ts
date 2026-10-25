@@ -60,6 +60,8 @@ export const channelsQueryKeys = {
   detail: (id: number) => [...channelsQueryKeys.details(), id] as const,
   pluginCredentials: (id: number) =>
     [...channelsQueryKeys.detail(id), 'plugin_credentials'] as const,
+  dailyUsage: (id: number) =>
+    [...channelsQueryKeys.all, 'daily_usage', id] as const,
 }
 
 function getChannelTestResponseTime(
