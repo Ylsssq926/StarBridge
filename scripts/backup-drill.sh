@@ -158,7 +158,15 @@ if [ "$BOOT_CHECK" = "1" ]; then
   if [ -z "${POSTGRES_PASSWORD:-}" ] && [ -f .env ]; then
     POSTGRES_PASSWORD="$(sed -n 's/^POSTGRES_PASSWORD=//p' .env | tail -1)"
   fi
-  POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-newapi}"
+  if [ -z "${POSTGRES_PASSWORD:-}" ]; then
+    # No default password lives in this repo (GitGuardian flagged the old fallback
+    # literal on 2026-10-26). Reading .env is the documented path; failing here is
+    # better than booting the app against the restore DB with a guessed credential,
+    # because that would look like a passing restore and actually prove nothing.
+    echo "ERROR: POSTGRES_PASSWORD is unknown: set it in the environment or in .env" >&2
+    echo "       (see .env.product.example). Deliberately skipping the boot check: BOOT_CHECK=0 $0" >&2
+    exit 1
+  fi
   pg_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$PG_CONTAINER")"
   pg_net="$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$PG_CONTAINER")"
   docker rm -f "$BOOT_CONTAINER" >/dev/null 2>&1 || true

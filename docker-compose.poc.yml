@@ -39,8 +39,8 @@ services:
       - ./logs/new-api:/app/logs
     environment:
       - TZ=Asia/Shanghai
-      - SQL_DSN=postgresql://newapi:${POSTGRES_PASSWORD:-newapi}@postgres:5432/new-api
-      - REDIS_CONN_STRING=redis://:${REDIS_PASSWORD:-newapi}@redis:6379
+      - SQL_DSN=postgresql://newapi:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env - cp .env.product.example .env}@postgres:5432/new-api
+      - REDIS_CONN_STRING=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env - cp .env.product.example .env}@redis:6379
       - MEMORY_CACHE_ENABLED=true
       # Fast sync so channels added through the UI become selectable quickly.
       - SYNC_FREQUENCY=5
@@ -95,7 +95,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: newapi
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-newapi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env - cp .env.product.example .env}
       POSTGRES_DB: new-api
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -111,13 +111,13 @@ services:
     image: redis:7-alpine
     container_name: new-api-poc-redis
     restart: unless-stopped
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-newapi}"]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env - cp .env.product.example .env}"]
     volumes:
       - redis_data:/data
     networks:
       - poc
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-newapi}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env - cp .env.product.example .env}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5

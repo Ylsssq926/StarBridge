@@ -24,7 +24,12 @@ const EXPECT_DB = process.env.EXPECT_DB || 'sqlite';
 const KEY_CMD = process.env.KEY_CMD || '';
 const SQLITE_DIR = process.env.SQLITE_DIR || '/data';
 const ADMIN_USER = 'setuproot';
-const ADMIN_PASS = 'Setup-Verify-123';
+// Generated per run: this script *creates* the admin at /setup against a throwaway
+// database, so a fixed literal buys nothing and only keeps tripping secret scanners.
+// Set NEW_API_ADMIN_PASS when a known value is needed.
+const ADMIN_PASS =
+  process.env.NEW_API_ADMIN_PASS ||
+  `Setup-Verify-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const MOCK_BASE = 'http://host.docker.internal:3999';
 const TEXT_MODEL = 'verify-minimal-text';
 const IMAGE_MODEL = 'verify-minimal-image';
@@ -131,7 +136,7 @@ async function readRelayTokenKey(name) {
     const { DatabaseSync } = await import('node:sqlite');
     const db = new DatabaseSync(`${dir}/one-api.db`);
     try {
-      const row = db.prepare('select key from tokens where name = ? limit 1').get(name);
+      const row = db.prepare('select key from tokens where name = ? and deleted_at is null order by id desc limit 1').get(name);
       return row?.key || '';
     } finally {
       db.close();

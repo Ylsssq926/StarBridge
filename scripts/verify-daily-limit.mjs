@@ -1,8 +1,8 @@
 // Live boundary check for the channel daily token limit.
 // Usage: node scripts/verify-daily-limit.mjs [base_url]
 const BASE = process.argv[2] || 'http://localhost:3800';
-const ADMIN_USER = process.env.NEW_API_ADMIN_USER || 'root';
-const ADMIN_PASS = process.env.NEW_API_ADMIN_PASS || 'rootpass123';
+import { adminCredentials } from './poc-credentials.mjs';
+const { user: ADMIN_USER, pass: ADMIN_PASS } = adminCredentials('verify-daily-limit.mjs');
 const CHANNEL_NAME = 'verify-daily-limit';
 const IMAGE_CHANNEL_NAME = 'verify-request-limit-image';
 const REQUEST_CHANNEL_NAME = 'verify-request-limit-text';
@@ -153,7 +153,7 @@ async function main() {
   const container = process.env.POC_POSTGRES_CONTAINER || 'new-api-poc-postgres';
   const raw = execFileSync(
     'docker',
-    ['exec', container, 'psql', '-U', 'newapi', '-d', 'new-api', '-tAc', `select key from tokens where name = '${TOKEN_NAME}' limit 1`],
+    ['exec', container, 'psql', '-U', 'newapi', '-d', 'new-api', '-tAc', `select key from tokens where name = '${TOKEN_NAME}' and deleted_at is null order by id desc limit 1`],
     { encoding: 'utf8' },
   ).trim();
   if (!raw) {

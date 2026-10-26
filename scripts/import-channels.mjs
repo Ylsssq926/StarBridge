@@ -17,14 +17,15 @@
 // NEW_API_ADMIN_PASS.
 import fs from 'node:fs'
 
+import { adminCredentials } from './poc-credentials.mjs'
+
 const args = process.argv.slice(2)
 const file = args.find((a) => !a.startsWith('--'))
 const DRY_RUN = args.includes('--dry-run')
 const ALLOW_MISSING_KEYS = args.includes('--allow-missing-keys')
 const UPDATE_EXISTING = args.includes('--update-existing')
 const BASE = process.env.NEW_API_BASE || 'http://localhost:3800'
-const ADMIN_USER = process.env.NEW_API_ADMIN_USER || 'root'
-const ADMIN_PASS = process.env.NEW_API_ADMIN_PASS || 'rootpass123'
+const { user: ADMIN_USER, pass: ADMIN_PASS } = adminCredentials('import-channels.mjs')
 
 if (!file) {
   console.error(

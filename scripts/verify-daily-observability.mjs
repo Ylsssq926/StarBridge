@@ -9,8 +9,8 @@
 //
 //   node scripts/verify-daily-observability.mjs [base-url]
 const BASE = process.argv[2] || 'http://localhost:3800';
-const ADMIN_USER = process.env.NEW_API_ADMIN_USER || 'root';
-const ADMIN_PASS = process.env.NEW_API_ADMIN_PASS || 'rootpass123';
+import { adminCredentials } from './poc-credentials.mjs';
+const { user: ADMIN_USER, pass: ADMIN_PASS } = adminCredentials('verify-daily-observability.mjs');
 const MOCK_BASE = process.env.MOCK_UPSTREAM_BASE || 'http://host.docker.internal:3999/v1';
 
 const results = [];
@@ -74,7 +74,7 @@ record('token created', keyRes.json.success === true, keyRes.json.message || '')
 // from the throwaway PoC database. Never do this against a real deployment.
 const { execFileSync } = await import('node:child_process');
 const psql = (sql) => execFileSync('docker', ['exec', 'new-api-poc-postgres', 'psql', '-U', 'newapi', '-d', 'new-api', '-At', '-c', sql], { encoding: 'utf8' }).trim();
-relayKey = psql(`select key from tokens where name = '${TOKEN_NAME}' limit 1`);
+relayKey = psql(`select key from tokens where name = '${TOKEN_NAME}' and deleted_at is null order by id desc limit 1`);
 record('plaintext relay key read from the PoC database', relayKey.length > 20, `len=${relayKey.length}`);
 
 const modelName = `obs-m-${Date.now()}`;
