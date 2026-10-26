@@ -4,8 +4,8 @@
 // and that our field never changes the type's own validation result.
 // Usage: node scripts/verify-channel-types.mjs [base_url]
 const BASE = process.argv[2] || 'http://localhost:3800';
-const ADMIN_USER = process.env.NEW_API_ADMIN_USER || 'root';
-const ADMIN_PASS = process.env.NEW_API_ADMIN_PASS || 'rootpass123';
+import { adminCredentials } from './poc-credentials.mjs';
+const { user: ADMIN_USER, pass: ADMIN_PASS } = adminCredentials('verify-channel-types.mjs');
 const MOCK_BASE = 'http://host.docker.internal:3999';
 
 // type id -> label; includes every upstream this product uses.
@@ -196,7 +196,7 @@ async function main() {
     const container = process.env.POC_POSTGRES_CONTAINER || 'new-api-poc-postgres';
     const raw = execFileSync(
       'docker',
-      ['exec', container, 'psql', '-U', 'newapi', '-d', 'new-api', '-tAc', "select key from tokens where name = 'verify-daily-limit' order by id desc limit 1"],
+      ['exec', container, 'psql', '-U', 'newapi', '-d', 'new-api', '-tAc', "select key from tokens where name = 'verify-daily-limit' and deleted_at is null order by id desc limit 1"],
       { encoding: 'utf8' },
     ).trim();
     const apiKey = raw.startsWith('sk-') ? raw.slice(3) : raw;

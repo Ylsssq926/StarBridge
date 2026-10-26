@@ -1,8 +1,8 @@
 // Protocol and wiring compatibility check against the running PoC stack.
 // Usage: node scripts/verify-compat.mjs [base_url]
 const BASE = process.argv[2] || 'http://localhost:3800';
-const ADMIN_USER = process.env.NEW_API_ADMIN_USER || 'root';
-const ADMIN_PASS = process.env.NEW_API_ADMIN_PASS || 'rootpass123';
+import { adminCredentials } from './poc-credentials.mjs';
+const { user: ADMIN_USER, pass: ADMIN_PASS } = adminCredentials('verify-compat.mjs');
 const TOKEN_NAME = 'verify-compat';
 const MODEL = 'mock-model';
 const MOCK_BASE = 'http://host.docker.internal:3999';
@@ -107,7 +107,7 @@ async function main() {
     await api('/api/token/', { method: 'POST', body: { name: TOKEN_NAME, expired_time: -1, unlimited_quota: true } });
     const raw = execFileSync(
       'docker',
-      ['exec', container, 'psql', '-U', 'newapi', '-d', 'new-api', '-tAc', `select key from tokens where name = '${TOKEN_NAME}' order by id desc limit 1`],
+      ['exec', container, 'psql', '-U', 'newapi', '-d', 'new-api', '-tAc', `select key from tokens where name = '${TOKEN_NAME}' and deleted_at is null order by id desc limit 1`],
       { encoding: 'utf8' },
     ).trim();
     key = raw.startsWith('sk-') ? raw.slice(3) : raw;
