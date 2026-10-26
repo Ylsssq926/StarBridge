@@ -460,6 +460,11 @@ runner 上跑过 workflow"列为未验证项；本轮推上公开仓库后，run
 | 0.6.0 镜像 | `./scripts/build-image.sh` 退出码 0：前端 67447.8 kB 产物 → Linux 二进制（`-X common.Version=0.6.0`）→ 四个 tag `new-api-daily-limit:{local,0.6.0}`、`starbridge-gateway:{local,0.6.0}`，各 312MB。容器自报 `/api/status` 的 `version: 0.6.0` |
 | 端到端复跑（0.6.0 栈） | `verify-compat` **8/8**、`verify-channel-types` 可路由类型到顶 429 **15/15**、`verify-daily-observability` **17/17**，退出码均 0 |
 | **一个假红，以及我把它变成结构性防护** | 第一次跑 `verify-daily-limit` 只有 **7/15**，relay 全部 401，应用日志 `ValidateUserToken: failed to get token: record not found`。我没有先去改代码：先确认上游 rc.46→rc.47 **没有动过令牌存储**（`git log` 只改了任务超时与 Responses 流收尾），再确认同一栈上后跑的 harness 令牌是 200 —— 于是定位成"容器还在 `health: starting` 我就开跑"。栈热后重跑同一脚本：**15/15，退出码 0**。根因是 `docker compose up -d` 创建立即返回，所以给 `product.sh up` 加了 `wait_healthy`（轮询健康状态，`unhealthy` 直接打印容器日志并失败），实测第二次 `up` 以 `==> new-api healthy` 结束 **⚠ 本行的因果结论是错的，留在这里是因为"错在哪"本身是证据：真正根因见 §23——harness 从库里读令牌 key 时用了 `limit 1` 而没排除软删除的墓碑行，取到的是旧令牌的 key。`wait_healthy` 该加（契约上 `up` 就该返回"可用"），但它没有解决这个问题；我当时只凭"重跑一次就 15/15"就把归因写成冷启动，这正是单样本归因的陷阱。** |
+| 备份演练在 0.6.0 上 | `backup-drill.sh`：dump 226043 bytes → `pg_restore` 无错 → **38 张表行数一致** → 退出码 0 `BACKUP DRILL OK` |
+| **顺带抓到一处"看着 PASS 其实是空跑"** | 演练里"带日预算的渠道能否整轮存活"这项，在 harness 已清理渠道后是 `0 == 0` 也判 PASS（脚本自己只打印了一句 note）。改成**默认失败**并给补救步骤（先建一个带预算的渠道，或 `ALLOW_VACUOUS=1` 明确跳过）；实测两种路径：无种子时 `FAIL ... would be vacuous` + 退出码 1（且副库照常清理），我临时种一条渠道后 `PASS ... survived the round trip (1)` + 退出码 0 |
+| 我自己造成的脏数据与善后 | 那个一次性种子脚本写错了：`--delete` 那次仍先创建（id 410）再删，于是把 409 留在 PoC 库里。用一次性容器挂原卷核对（角色是 `newapi` 不是 `postgres`，第一次连失败就是这个原因），`DELETE 1` 后 `select count(*) from channels` = **0**，随即停掉一次性容器并删掉脚本。要点：各 harness 的自清理本来就是把渠道数清到 0 的，是我这次多出来的 |
+| 本地布局（这是个真陷阱） | 本会话默认目录 `F:\Project\new-api` 是**另一个克隆**，仍停在迁移前的 `feat/channel-daily-token-limit`（工作树干净，且已推到 `jonathan/feat/...`，没有丢失风险）；成品主线在 `F:\Project\new-api-v1.0.0-rc.47`（旧线在 `new-api-rc46`）。我没有删除那个克隆——它不是我的，也没有丢失风险，只把"哪儿是哪"写进 `docs/OPERATIONS.md` §10 |
+| 收尾与未覆盖 | 用完 Docker 执行 `docker desktop stop`（实测 `✓ Stopping Docker Desktop`），不再留 `vmmem` 常驻；`meme-adventure` 与两个我判断不清归属的 `postgres`/`redis` 容器**没有动**。未覆盖：真实厂商 key 与真实账号（#9/#11）、GitHub Release 发布链（打 tag 会激活上游三条 workflow，见 §19）、以及 `product/daily-limit` 与 `product/rc47` 在切换点之后的文档分叉 |
 
 ## 23. 密钥扫描报警的处置，以及那条报警顺带挖出的真缺陷（2026-10-26）
 
@@ -478,9 +483,21 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 | 第一次正则写宽了，收紧后重测 | 最初那条把 `KEY: 'value'` 也算默认口令，实测误伤上游的 `web/src/lib/admin-permissions.ts:37` `SECRET_VIEW: 'secret_view'`；去掉 `:` 分支后**默认口令扫描 0 命中**，`AIza` 仍命中 2 处（上游夹具，属预期，已在 §9 写明怎么区分）。顺带这条扫描自己也踩了"文档命中文档"的坑，所以它同样带 `$EX` |
 | 我用 sed 改文档把文件弄坏过一次 | 为了收紧那条正则，我用 `sed -i` 做替换；模式里的 `\|` 与引号在 shell 中被拆解，结果 256 行几乎每行都被插入那段文本（`git diff --stat` 显示 256 insertions / 247 deletions）。处理：`git checkout -- docs/OPERATIONS.md` 回到上次提交的干净版（247 行、10 个小节完整），再用编辑工具逐处重做未提交的三处改动。**教训：内容编辑一律用编辑工具，不用 sed 处理含正则与引号的替换；改完必须看行数与小节数是否还是预期的。** |
 | 这一段不证明的事 | 生产环境用真实口令的人不会被这些改动保护（它只保证仓库里没有弱默认）；`.env` 里现在有本地 PoC 口令，靠 gitignore 保护而非加密；上游那两个 `AIza…` 夹具要不要修是上游的事，我们不改（改了会扩大每次重放的冲突面）；GitHub alert #1 仍 open，直到有人按上面命令归档 |
-| 备份演练在 0.6.0 上 | `backup-drill.sh`：dump 226043 bytes → `pg_restore` 无错 → **38 张表行数一致** → 退出码 0 `BACKUP DRILL OK` |
-| **顺带抓到一处"看着 PASS 其实是空跑"** | 演练里"带日预算的渠道能否整轮存活"这项，在 harness 已清理渠道后是 `0 == 0` 也判 PASS（脚本自己只打印了一句 note）。改成**默认失败**并给补救步骤（先建一个带预算的渠道，或 `ALLOW_VACUOUS=1` 明确跳过）；实测两种路径：无种子时 `FAIL ... would be vacuous` + 退出码 1（且副库照常清理），我临时种一条渠道后 `PASS ... survived the round trip (1)` + 退出码 0 |
-| 我自己造成的脏数据与善后 | 那个一次性种子脚本写错了：`--delete` 那次仍先创建（id 410）再删，于是把 409 留在 PoC 库里。用一次性容器挂原卷核对（角色是 `newapi` 不是 `postgres`，第一次连失败就是这个原因），`DELETE 1` 后 `select count(*) from channels` = **0**，随即停掉一次性容器并删掉脚本。要点：各 harness 的自清理本来就是把渠道数清到 0 的，是我这次多出来的 |
-| 本地布局（这是个真陷阱） | 本会话默认目录 `F:\Project\new-api` 是**另一个克隆**，仍停在迁移前的 `feat/channel-daily-token-limit`（工作树干净，且已推到 `jonathan/feat/...`，没有丢失风险）；成品主线在 `F:\Project\new-api-v1.0.0-rc.47`（旧线在 `new-api-rc46`）。我没有删除那个克隆——它不是我的，也没有丢失风险，只把"哪儿是哪"写进 `docs/OPERATIONS.md` §10 |
-| 收尾与未覆盖 | 用完 Docker 执行 `docker desktop stop`（实测 `✓ Stopping Docker Desktop`），不再留 `vmmem` 常驻；`meme-adventure` 与两个我判断不清归属的 `postgres`/`redis` 容器**没有动**。未覆盖：真实厂商 key 与真实账号（#9/#11）、GitHub Release 发布链（打 tag 会激活上游三条 workflow，见 §19）、以及 `product/daily-limit` 与 `product/rc47` 在切换点之后的文档分叉 |
 
+
+## 24. 全新克隆能否直接跑起来（部署路径实测，2026-10-26）
+
+要回答的是"把仓库给一台服务器，它能不能跑"，而不是"我这台开发机能不能跑"。所以用**全新克隆 +
+全新数据卷 + 随机生成的密钥**做，不借用任何本地状态；步骤写进 `docs/DEPLOY.md`。
+
+| 事项 | 结果 |
+|---|---|
+| 环境准备 | `git clone --depth 1 file:///F:/Project/new-api-v1.0.0-rc.47 <临时目录>` → 分支 `product/rc47`、`PRODUCT_VERSION=0.6.0`、compose 与 `.env.product.example` 都在 |
+| 忘配置时是否拒绝启动 | 不建 `.env` 直接 `docker compose config --quiet` → **退出码 1**，三条错误逐条点名变量：`required variable POSTGRES_PASSWORD is missing a value: POSTGRES_PASSWORD must be set in .env - cp .env.product.example .env`。这是把"弱默认"删掉后的预期行为 |
+| 用服务器该有的配置 | `cp .env.product.example .env`，再用 `secrets.token_urlsafe(18)` 重写 `POSTGRES_PASSWORD`/`REDIS_PASSWORD`/`SESSION_SECRET`/`NEW_API_ADMIN_PASS` 四个值 → `docker compose config --quiet` 通过 |
+| 起服务 | `docker compose -p deploycheck -f docker-compose.poc.yml up -d` → **100 秒后 `new-api-poc` healthy**（Windows 上的 Docker Desktop；Linux 一般更快），postgres/redis 先 healthy |
+| 服务自证 | `GET /api/status` → `version=0.6.0`；`GET /api/setup` → `{"status":false,"root_init":false,"database_type":"postgres"}`（空库、待 `/setup`，符合首次部署预期）；`GET /` 返回 SPA HTML |
+| 服务器没有 Go/Bun 时怎么拿镜像 | `docker save new-api-daily-limit:0.6.0 -o newapi-0.6.0.tar` → **71 MB**（实测 8 秒）；随后 `docker rmi` 该 tag 再 `docker load -i` → `Loaded image`，tag 复原。即"开发机构建、服务器 load"这条路可用 |
+| 一条必须写清的部署限制 | compose 里 `container_name` 是固定的（`new-api-poc` 等）。实测即使换 `-p deploycheck` 另起 project，容器名仍相同 → **一台机器只能跑一套**；要新旧版本同机对照，必须改 `container_name` 或拆 compose 文件 |
+| 清理 | `docker compose -p deploycheck down -v` 删掉该 project 的卷与网络（实测 `deploycheck_postgres_data`/`deploycheck_redis_data` 已移除），再删临时目录与 tar；没有触碰默认 PoC 栈的卷 |
+| 这一段不证明的事 | 真实公网的 TLS 反代、systemd/进程守护、多机或集群、大流量下的连接池与限流参数、Windows Docker Desktop 当生产环境——这些都没有对应环境，`docs/DEPLOY.md` 里也是按"未验证"写的，不当承诺 |
