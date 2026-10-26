@@ -10,7 +10,7 @@
 | 登录 | `http://<host>:3800/sign-in` | 支持密码、OAuth、Passkey、两步验证（是否开启由系统设置决定） |
 | 注册 | `http://<host>:3800/sign-up` | 默认开放注册，可在「系统设置 → 运营/安全」关闭或改为邀请码制 |
 
-> PoC 栈当前管理员：用户名 `root`，密码 `rootpass123`（本次验证脚本设置的本地口令，正式部署请立刻在「个人设置」里改，或重建容器走 `/setup`）。
+> PoC 栈的管理员是你在 `/setup` 里自己设的那个账号密码；**仓库里不留任何默认口令字面量**（2026-10-26 起因旧的回退字面量被 GitGuardian 报过一次，已改成"环境变量缺失就报错并告诉你怎么传"）。跑验证脚本前把凭据放进 `.env` 并加载：`set -a; . ./.env; set +a`，键名是 `NEW_API_ADMIN_USER` / `NEW_API_ADMIN_PASS`。正式部署请立刻在「个人设置」里改密码。
 
 ## 2. 面板地图
 
@@ -224,11 +224,21 @@ git log -p "$BASE"..HEAD -- . "$EX" | grep -inE "sk-[A-Za-z0-9]{16,}|ghp_|gho_|-
 git grep -ln "Jonathan\|C:/Users" -- . "$EX"   # 本地路径/用户名
 git grep -l "^\.env$\|backups/" ; git ls-files | grep -iE "\.env$|\.pem$|id_rsa"   # 密钥与备份产物是否被跟踪
 git remote -v | grep -iE "ghp_|gho_|:[^/]*@"   # remote URL 里的 token
+
+# 2026-10-26 加的两条，都是密钥扫描报警之后补的：
+# 1) 密钥形状。Google API key 有固定前缀，扫它才能把"上游测试夹具"和真凭据分开。
+git grep -nE "AIza[0-9A-Za-z_-]{30,}" -- . "$EX"
+# 2) 默认口令字面量：`X || 'xxx'` / `X = 'xxx'` 与 `${VAR:-xxx}` 这类"缺了就悄悄用默认值"
+#    的写法——既会被判成 Generic Password，也会让脚本连到错误的栈上还显示通过。
+#    正则里不收 `KEY: 'value'` 这种对象字面量：实测会误伤上游的 `SECRET_VIEW: 'secret_view'`。
+git grep -nE "(ADMIN_PASS|PASSWD|PASSWORD|SECRET)[A-Za-z_]*(\|\||=) *'[^']{6,}'|\\$\{[A-Z_]+:-[^}]+\\}" -- . "$EX"
 ```
 
-2026-10-25 复跑（50 个私有提交）：排除本文档后四条扫描全部零命中；`.env`、`backups/`、`patches/series/` 均未被跟踪；无 `.pem`/私钥文件；remote URL 不含 token。不排除本文档时，唯一命中项就是上面那两行扫描命令自身——已写成 `$EX` 固定下来。公开前首跑的结论仍然成立：唯一看起来像密钥的命中 `relay/channel/tencent/dispatch_test.go` 是上游自带文件（测试用假值，本来就公开在上游）。
+2026-10-26 复跑（65 个私有提交）：高熵凭据、本地路径、被跟踪的 `.env`/私钥、remote URL token 四类均 **0 命中**；新增两条按预期各有结果——`AIza` 命中 2 处且都在上游自带的 `relaykit/.../mask.go`、`mask_test.go` 测试夹具里（归属用 `git merge-base --is-ancestor` 证过，见 `docs/VERIFICATION.md` §23），默认口令字面量 **0 命中**（本轮把 6 个文件里的 9 处全部清除，改成环境必填 + 缺失即失败）。
 
-需要知道但不算泄漏的两类值：`rootpass123` 与 `newapi` 是 **PoC 本地栈的默认口令**（出现在 5 个 harness 脚本与本文档里，可用 `NEW_API_ADMIN_USER/NEW_API_ADMIN_PASS` 覆盖）；真实部署的管理员账号是首次访问 `/setup` 时由你自己设的，成品 `.env.product.example` 里三个密钥字段都是 `change-me` 占位。推公开仓库前请确认：不要把线上 `.env` 复制进仓库，也不要复用 PoC 默认口令。
+**2026-10-26 起本仓库不再有默认口令字面量。** 之前 5 个 harness 写成 `process.env.NEW_API_ADMIN_PASS || '<固定的本地口令>'`、`verify-minimal-deployment.mjs` 写成 `const ADMIN_PASS = '<固定值>'`、compose 与备份演练写成 `${POSTGRES_PASSWORD:-<固定用户>}` / `${REDIS_PASSWORD:-<固定值>}`，这类"缺了就悄悄用默认值"的写法有两个真实危害：扫描器会一直报警（GitGuardian 就是为它发的通知），以及脚本可能连到另一套栈上"验证通过"。现在 harness 统一走 `scripts/poc-credentials.mjs`（缺凭据就退出码 1 并打印该传什么），首启类脚本改成每次随机生成凭据（它本来就是在自己创建的临时库里设管理员），compose 用 `${VAR:?...}`，演练脚本缺口令直接失败。连文档里都不再复述那些字符串——否则文档本身就会成为扫描器的命中项。
+
+报警怎么读：GitGuardian 的 "Generic Password" 命中的就是上面那些**本地默认口令字面量**（我们自己的脚本，不是凭据）；GitHub 密钥扫描另报了一条 `google_api_key`（alert #1，open），实测定位到 `relaykit/relayconvert/kitutil/mask.go` 与 `mask_test.go` 里的 `AIza…` 样例串，用途是"错误信息里的密钥要打码"这个功能的测试夹具；引入它们的提交（`86ac0f77`、`19d435e7`＝上游 PR #7822）都是 `v1.0.0-rc.47` 的祖先——**上游自带、非真实凭据**。我没有替谁关闭那条 alert（关闭是仓库安全记录上的动作，可 reopen），要归档时执行 `gh api -X PATCH repos/Ylsssq926/StarBridge/secret-scanning/alerts/1 -f state=dismissed -f dismissal_reason=used_in_tests`。
 
 ## 10. 公开仓库自身的运维（不是网关的运维）
 
