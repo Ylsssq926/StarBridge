@@ -29,6 +29,7 @@
 | `docs/UPSTREAM_SYNC.md` | 上游跟进、patch 重放、回滚 |
 | `docs/PROVIDER_MATRIX.md` | 国内模型 / 生图 / 旁路矩阵 |
 | `docs/OPERATIONS.md` | 上线后的自服务操作面板：接模型、接源、发令牌、排错 |
+| `docs/DEPLOY.md` | 部署到服务器的最短可跑路径（含"服务器上没有 Go/Bun"的镜像搬运法，2026-10-26 全新克隆实测） |
 | `docs/VERIFICATION.md` | 已完成的验证证据 |
 | `docker-compose.poc.yml` | new-api + AIClient2API + Postgres + Redis |
 | `.env.product.example` | compose 环境变量模板 |
