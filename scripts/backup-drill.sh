@@ -134,12 +134,20 @@ if [ "$(scalar "$PG_DB" "select count(*) from information_schema.tables where ta
   src_budgets="$(scalar "$PG_DB" "select count(*) from channels where setting like '%daily_token_limit%' or setting like '%daily_request_limit%'")"
   dst_budgets="$(scalar "$RESTORE_DB" "select count(*) from channels where setting like '%daily_token_limit%' or setting like '%daily_request_limit%'")"
   if [ "$src_budgets" = "$dst_budgets" ]; then
+    if [ "$src_budgets" = "0" ] && [ "${ALLOW_VACUOUS:-0}" != "1" ]; then
+      # 0 == 0 proves nothing about the JSON column surviving. Measured on the
+      # 0.6.0 stack: the harness deletes its channels before this dump, so the
+      # check passed vacuously while looking like a real PASS. Fail loudly and
+      # say how to make it non-vacuous instead of reporting a green that isn't one.
+      fail "no channel in the source carries a per-day budget: this check would be vacuous."
+      echo "  seed one first: create a channel with daily_token_limit/daily_request_limit" >&2
+      echo "  (panel, or node scripts/import-channels.mjs with a key in the environment)," >&2
+      echo "  then re-run. Deliberately skipping it: ALLOW_VACUOUS=1 $0" >&2
+      exit 1
+    fi
     pass "channels carrying a per-day budget survived the round trip ($src_budgets)"
   else
     fail "per-day budget channels differ: source=$src_budgets restored=$dst_budgets"
-  fi
-  if [ "$src_budgets" = "0" ]; then
-    echo "  note: the source has no channel with a per-day budget, so this check is vacuous" >&2
   fi
 fi
 

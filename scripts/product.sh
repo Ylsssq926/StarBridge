@@ -35,9 +35,44 @@ EOF
   exit 2
 }
 
+# `up -d` returns as soon as containers are created, but the app needs a moment
+# before its token/channel caches are loaded. Measured on the 0.6.0 stack: running
+# a harness while the container still reports `health: starting` produced 7/15 with
+# relay requests answering 401 "Invalid token" — a false failure that looks exactly
+# like a real regression. So `up` does not return until the stack is actually usable.
+wait_healthy() {
+  local cid state tries=0
+  cid=$(docker compose --env-file "$COMPOSE_ENV" -f "$COMPOSE_FILE" ps -q new-api)
+  if [ -z "$cid" ]; then
+    echo "ERROR: no new-api container after up" >&2
+    return 1
+  fi
+  while [ "$tries" -lt 60 ]; do
+    state=$(docker inspect --format '{{.State.Health.Status}}' "$cid" 2>/dev/null || echo unknown)
+    case "$state" in
+      healthy) echo "==> new-api healthy"; return 0 ;;
+      unhealthy)
+        echo "ERROR: new-api reported unhealthy" >&2
+        docker logs --tail 20 "$cid" >&2 || true
+        return 1
+        ;;
+    esac
+    tries=$((tries + 1))
+    sleep 2
+  done
+  echo "ERROR: new-api is still '$state' after 120s; the stack is not usable yet." >&2
+  echo "       Do not run the harnesses against it: they fail with 401 'Invalid token'" >&2
+  echo "       while the app is starting, which looks identical to a real regression." >&2
+  return 1
+}
+
 case "${1:-}" in
   image) ./scripts/build-image.sh ;;
-  up) require_env; docker compose --env-file "$COMPOSE_ENV" -f "$COMPOSE_FILE" up -d ;;
+  up)
+    require_env
+    docker compose --env-file "$COMPOSE_ENV" -f "$COMPOSE_FILE" up -d
+    wait_healthy
+    ;;
   down) require_env; docker compose --env-file "$COMPOSE_ENV" -f "$COMPOSE_FILE" down ;;
   ps) require_env; docker compose --env-file "$COMPOSE_ENV" -f "$COMPOSE_FILE" ps ;;
   logs) require_env; docker compose --env-file "$COMPOSE_ENV" -f "$COMPOSE_FILE" logs -f new-api ;;
