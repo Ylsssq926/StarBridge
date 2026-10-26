@@ -33,7 +33,10 @@ git push starbridge HEAD                          # 触发 Product Gates（produ
 已闭环且有实测背书：日 token 预算、日请求预算（含生图/按次计费）、17 种渠道类型适配、三库最小部署形态、
 协议兼容、备份恢复（`scripts/backup-drill.sh`）、只读可观测接口 `GET /api/channel/daily_usage[/:id]`
 （已进渠道抽屉面板）、JSON 批量导入渠道、GitHub hosted runner 上的三 job 门禁。
-逐条证据在 `docs/VERIFICATION.md` §3/§4/§14/§15/§16/§17/§18/§19/§20/§21/§22。
+逐条证据在 `docs/VERIFICATION.md` §3/§4/§14/§15/§16/§17/§18/§19/§20/§21/§22/§23/§24/§25。
+部署到服务器的路径单独写成 `docs/DEPLOY.md`（全新克隆 + 全新卷实测，含"服务器没有 Go/Bun 时怎么搬镜像"）；
+上游衔接的最近一次实测见 §25：`v1.0.0-rc.47` 仍是上游最新 release，`upstream/main` 只超前 6 个提交且
+**与我们零重叠文件**，67 个提交重放后门禁全过（`DRILL OK`）。
 
 仍未闭环、且不能由我自行闭环的一类：
 
