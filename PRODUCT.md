@@ -47,13 +47,13 @@
 | `patches/series/` | **主机制**：由分支提交生成的 patch series（`git am -3` 重放） |
 | `patches/legacy/` | pre-commit 基线的手工 file patch，仅供 `USE_SERIES=0` 回退与历史对照 |
 
-已构建镜像：`new-api-daily-limit:local` / `:0.5.0`，别名 `starbridge-gateway:local` / `:0.5.0`（约 312MB，含 `LICENSE`、`NOTICE`、`THIRD-PARTY-LICENSES.md`）。版本 tag 不可变：内容变化必须升 `PRODUCT_VERSION`（0.3.0 新增日预算只读接口）。
+已构建镜像（按上游 `v1.0.0-rc.47` 源码，2026-10-26 实测）：`new-api-daily-limit:local` / `:0.6.0`，别名 `starbridge-gateway:local` / `:0.6.0`（各 312MB，含 `LICENSE`、`NOTICE`、`THIRD-PARTY-LICENSES.md`；容器 `/api/status` 自报 `version: 0.6.0`）。上一代 `:0.5.0` 是按 rc.46 源码打的，仍在本地保留。版本 tag 不可变：内容变化必须升 `PRODUCT_VERSION`（0.3.0 新增日预算只读接口，0.6.0 换上游基线到 rc.47）。
 
 ## 快速启动
 
 ### 模式 A：成品镜像（含日限额补丁）
 
-前置：Docker、Go 1.26+、Bun。
+前置：Docker、Go 1.26+、Bun **1.4+**（上游从 `v1.0.0-rc.47` 起把前端类型入口改成 `bun check -b`，1.3.x 没有这个子命令）。
 
 ```bash
 cp .env.product.example .env
@@ -61,6 +61,8 @@ cp .env.product.example .env
 ./scripts/product.sh image
 ./scripts/product.sh up
 ```
+
+`up` 现在会**等容器进入 healthy 才返回**（实测输出 `==> new-api healthy`）。原因是 0.6.0 上真实踩过：`up -d` 创建立即返回，此时跑 harness 会得到 7/15 的 401 `Invalid token` 假红，看起来和真回归一模一样。
 
 等价的原始命令：
 
