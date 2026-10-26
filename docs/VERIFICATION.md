@@ -501,3 +501,21 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 | 一条必须写清的部署限制 | compose 里 `container_name` 是固定的（`new-api-poc` 等）。实测即使换 `-p deploycheck` 另起 project，容器名仍相同 → **一台机器只能跑一套**；要新旧版本同机对照，必须改 `container_name` 或拆 compose 文件 |
 | 清理 | `docker compose -p deploycheck down -v` 删掉该 project 的卷与网络（实测 `deploycheck_postgres_data`/`deploycheck_redis_data` 已移除），再删临时目录与 tar；没有触碰默认 PoC 栈的卷 |
 | 这一段不证明的事 | 真实公网的 TLS 反代、systemd/进程守护、多机或集群、大流量下的连接池与限流参数、Windows Docker Desktop 当生产环境——这些都没有对应环境，`docs/DEPLOY.md` 里也是按"未验证"写的，不当承诺 |
+
+## 25. 上游衔接实测（2026-10-26，基线 rc.47 + 最新 main）
+
+回答"上游衔接是否稳固"这个问题，不靠感觉，靠一条能重复的命令：
+
+```bash
+./scripts/upstream-sync.sh drill upstream/main
+```
+
+| 事项 | 结果 |
+|---|---|
+| 当前位置 | `v1.0.0-rc.47` 仍是上游**最新 release**（`gh release list` 前三名：rc.47 / rc.46 / rc.45）；`upstream/main` 比它多 6 个提交 |
+| 冲突面预估 | `overlap with upstream/main: 0 file(s) changed by both sides since v1.0.0-rc.47` —— 零重叠文件，预期可无冲突重放 |
+| 重放 | **全部 67 个提交 `Applying` 成功**，`==> working tree renormalized`，无任何 `Patch failed` / `conflicted files` |
+| 门禁 | `go build ./...` 通过；`common` **ok 4.357s**、`model` **ok 5.824s**、`service` **ok 5.658s**；`==> typecheck: bun run typecheck (entry: bun check -b)` → `==> typecheck: ran`；结论行 `DRILL OK: upstream/main + the current series builds and passes the gate suite`，退出码 0 |
+| 与上一轮的区别 | rc.46 时代同一动作需要人工解 `model/channel_constraint.go` 的 2 处；rc.47 把上游那两处变动吸收进基线后，**main 上已不再冲突**。也就是说我们欠的"技术债"不是累积的，而是随每次基线抬升而清零 |
+| 结论怎么用 | 上游发下一个 tag 时，跑同一条命令；出现 `Patch failed` 就按 `docs/UPSTREAM_SYNC.md` 解那 1~2 处，再 `am --continue`，然后 `check`。这条链在 rc.46→rc.47、rc.47→main 两次真实动作里都走通了 |
+| 清理 | 演练工作树用完即删（`git worktree remove --force ../new-api-upstream-main && git worktree prune`），不留在本机占空间，也不让下一次 drill 撞上"工作树已存在" |
