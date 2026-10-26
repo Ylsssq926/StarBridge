@@ -42,8 +42,11 @@ git push starbridge HEAD                          # 触发 Product Gates（produ
 基线搬迁（原来的第 2 类）**已全部落地**：① 基线改成唯一来源；② `product/rc47` = rc.47 + 60 个提交，
 CI run `40252592779` 三 job 全绿并首次真跑上游新入口 `bun check -b`；③ 默认分支已切到
 `product/rc47`，成品版本抬到 `0.6.0`。`product/daily-limit`（rc.46 / 0.5.0）冻结为历史，不再提交。
-切换带来的必做后续：镜像、端到端 harness 与备份演练原本是按 rc.46 的源码和镜像测的，
-0.6.0 要重打镜像并整套复跑，结果记在 §22。
+切换带来的必做后续**已完成**：镜像按 rc.47 源码重打为 0.6.0（四个 tag，容器自报版本），
+整套端到端在新栈上复跑通过（compat 8/8、channel-types 15/15、observability 17/17、
+daily-limit 15/15、备份演练 38 表一致且预算存活项非空跑），过程中修掉两个会造成假绿/假红
+的机制问题（`product.sh up` 不等健康、演练空跑仍判 PASS）。全部结果与两次我自己的缺陷记录
+在 `docs/VERIFICATION.md` §22。
 
 已知偏差，别当成已修：`reject_selection_attempts_today` 单位是选路尝试（默认配置下 1 个被挡请求计 2 次），
 精确到请求级需按 request 去重；`upstream/main` 与 rc.47 一样把前端类型入口改成了 `bun check -b`（本机 bun 已升 1.4.4，实测可跑），

@@ -446,3 +446,23 @@ runner 上跑过 workflow"列为未验证项；本轮推上公开仓库后，run
 | 分支现状 | `product/daily-limit`（rc.46 基线，仍是仓库默认分支）与 `product/rc47`（rc.47 基线，60 提交）并存；`rehearsal-rc47` 保留作 §20 那份早期彩排的证据。切换默认分支、以及成品版本要不要从 0.5.0 跳，**是你的决定**，我没有动 |
 | 这一段不证明的事 | rc.47 一支没重跑端到端 PoC（harness 与备份演练依赖本机 Docker 栈，且镜像是按 rc.46 源码打的）；两条产品分支并存期间的文档同步靠人记（新文档提交先落在默认分支，另一支要靠重放带上）；上游 4~5 天一个 rc，意味着下一次 `drill` 大概率还会撞 `channel_constraint.go` 这两处 |
 
+## 22. 切换成品主线到 rc.47 / 0.6.0，并把整套端到端重跑（2026-10-26）
+
+上一节写的"rc.47 一支没重跑端到端 PoC"由本节关闭。用户决定"换"，所以这一步不只是重放，
+而是把主线、版本、镜像、门禁与本地布局一起对齐。
+
+| 事项 | 结果 |
+|---|---|
+| 主线切换 | 默认分支从 `product/daily-limit`(rc.46/0.5.0) 改为 `product/rc47`(rc.47/0.6.0)；新主线补开同款分支保护（`enforce_admins=true`、禁 force-push、禁删除、不要求 PR/必需检查，按 `GET /branches/product/rc47/protection` 回读确认）。`product/daily-limit` 冻结为历史 |
+| **我在这一步犯了一次真错误** | 我想切默认分支，却用了 `gh api -X PATCH repos/... -f name=product/rc47` —— 这个字段改的是**仓库名**，不是默认分支。第一条命令实际生效并把仓库改名成 `product-rc47`，第二条才报 `name same name`。立刻用 `PATCH -f name=StarBridge` 还原，复核 `full_name=Ylsssq926/StarBridge`、URL 未变、默认分支为 `product/rc47`。正确命令是 `gh repo edit <repo> --default-branch <branch>`。写进文档是为了让下次（我或其他人）不重复：改仓库级设置前先确认字段语义 |
+| 门禁跟着新主线跑 | `product-gates.yml` 的 push 触发从写死分支名改成 `'product/*'` 通配。证据：推送 `8eb648025` 自动起 run `40257162591`，三 job 全 `success`，日志 `resolved base: v1.0.0-rc.47` → `series: patches/series (62 patches, base v1.0.0-rc.47)` + `export-series: OK (commits == series)` → `==> typecheck: bun run typecheck (entry: bun check -b)` → `==> typecheck: ran` |
+| 补丁规模（新口径重测） | 实现面 30 文件 `+889/-38`；含测试与 locale 43 文件 `+1430/-39`。同时修正旧口径的低报：原统计目录漏了 `controller` 与 `router`，等于把只读接口的实现排除在"补丁有多小"之外（旧数字 25/`+587/-38` 因此偏小，已写明原因） |
+| 0.6.0 镜像 | `./scripts/build-image.sh` 退出码 0：前端 67447.8 kB 产物 → Linux 二进制（`-X common.Version=0.6.0`）→ 四个 tag `new-api-daily-limit:{local,0.6.0}`、`starbridge-gateway:{local,0.6.0}`，各 312MB。容器自报 `/api/status` 的 `version: 0.6.0` |
+| 端到端复跑（0.6.0 栈） | `verify-compat` **8/8**、`verify-channel-types` 可路由类型到顶 429 **15/15**、`verify-daily-observability` **17/17**，退出码均 0 |
+| **一个假红，以及我把它变成结构性防护** | 第一次跑 `verify-daily-limit` 只有 **7/15**，relay 全部 401，应用日志 `ValidateUserToken: failed to get token: record not found`。我没有先去改代码：先确认上游 rc.46→rc.47 **没有动过令牌存储**（`git log` 只改了任务超时与 Responses 流收尾），再确认同一栈上后跑的 harness 令牌是 200 —— 于是定位成"容器还在 `health: starting` 我就开跑"。栈热后重跑同一脚本：**15/15，退出码 0**。根因是 `docker compose up -d` 创建立即返回，所以给 `product.sh up` 加了 `wait_healthy`（轮询健康状态，`unhealthy` 直接打印容器日志并失败），实测第二次 `up` 以 `==> new-api healthy` 结束 |
+| 备份演练在 0.6.0 上 | `backup-drill.sh`：dump 226043 bytes → `pg_restore` 无错 → **38 张表行数一致** → 退出码 0 `BACKUP DRILL OK` |
+| **顺带抓到一处"看着 PASS 其实是空跑"** | 演练里"带日预算的渠道能否整轮存活"这项，在 harness 已清理渠道后是 `0 == 0` 也判 PASS（脚本自己只打印了一句 note）。改成**默认失败**并给补救步骤（先建一个带预算的渠道，或 `ALLOW_VACUOUS=1` 明确跳过）；实测两种路径：无种子时 `FAIL ... would be vacuous` + 退出码 1（且副库照常清理），我临时种一条渠道后 `PASS ... survived the round trip (1)` + 退出码 0 |
+| 我自己造成的脏数据与善后 | 那个一次性种子脚本写错了：`--delete` 那次仍先创建（id 410）再删，于是把 409 留在 PoC 库里。用一次性容器挂原卷核对（角色是 `newapi` 不是 `postgres`，第一次连失败就是这个原因），`DELETE 1` 后 `select count(*) from channels` = **0**，随即停掉一次性容器并删掉脚本。要点：各 harness 的自清理本来就是把渠道数清到 0 的，是我这次多出来的 |
+| 本地布局（这是个真陷阱） | 本会话默认目录 `F:\Project\new-api` 是**另一个克隆**，仍停在迁移前的 `feat/channel-daily-token-limit`（工作树干净，且已推到 `jonathan/feat/...`，没有丢失风险）；成品主线在 `F:\Project\new-api-v1.0.0-rc.47`（旧线在 `new-api-rc46`）。我没有删除那个克隆——它不是我的，也没有丢失风险，只把"哪儿是哪"写进 `docs/OPERATIONS.md` §10 |
+| 收尾与未覆盖 | 用完 Docker 执行 `docker desktop stop`（实测 `✓ Stopping Docker Desktop`），不再留 `vmmem` 常驻；`meme-adventure` 与两个我判断不清归属的 `postgres`/`redis` 容器**没有动**。未覆盖：真实厂商 key 与真实账号（#9/#11）、GitHub Release 发布链（打 tag 会激活上游三条 workflow，见 §19）、以及 `product/daily-limit` 与 `product/rc47` 在切换点之后的文档分叉 |
+

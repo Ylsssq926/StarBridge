@@ -192,6 +192,8 @@ BOOT_CHECK=1 ./scripts/backup-drill.sh   # 再用恢复出来的库真起一个�
 KEEP=1 ./scripts/backup-drill.sh         # 保留 dumps/ 备份文件与旁路库以便查看
 ```
 
+一条硬规则先说清：**"带日预算的渠道是否整轮存活"这项，在源库里没有带预算渠道时是 `0 == 0`，等于空跑，所以脚本默认判失败**（0.6.0 上实测：无种子时 `FAIL ... would be vacuous`、退出码 1，且旁路库照常清理；先建一条带 `daily_token_limit`/`daily_request_limit` 的渠道再跑 → `PASS ... survived the round trip (1)`、退出码 0）。确实只想验证结构往返时用 `ALLOW_VACUOUS=1` 明确跳过。逐表行数比的是全量表（当前 38 张），不是抽样。
+
 脚本只会读生产库，写和删都限制在名字形如 `nap_restore_<时间戳>` 的旁路库里（其它名字直接拒绝，
 `createdb` 撞到已存在的库时也**不会**去 drop 它——这条已经实测过）。真出事要恢复时，
 把 `pg_restore` 的目标换成应用库本身，并先停应用容器：
@@ -234,6 +236,7 @@ git remote -v | grep -iE "ghp_|gho_|:[^/]*@"   # remote URL 里的 token
 
 | 事项 | 现状与操作 |
 |---|---|
+| 本地目录（这是个真陷阱） | 成品主线工作树 = `F:\Project\new-api-v1.0.0-rc.47`（分支 `product/rc47`）；上一代在 `F:\Project\new-api-rc46`（分支 `product/daily-limit`，已冻结）。另外 `F:\Project\new-api` 是**一个更早的独立克隆**，仍停在迁移前的 `feat/channel-daily-token-limit`：它工作树干净、分支也已推到 `jonathan/...`，所以没有丢失风险，但**别再那儿改代码**（改动不会进入上面这条重放链）。判断自己在哪：`git rev-parse --abbrev-ref HEAD` + `git remote -v` |
 | 远端与分支 | 开发远端 `starbridge` = 公开仓库，默认分支 `product/rc47`（基线 rc.47，成品 0.6.0）。`product/daily-limit` 是上一代（rc.46 / 0.5.0），**已冻结**，只留证据不再提交。`origin` 仍指上游 `QuantumNous/new-api`，**永远不要往它推**。日常就是 `git push starbridge HEAD` |
 | 没有 tag，且这是有意的 | `git ls-remote --tags starbridge` 为 0 条：只推分支，上游的 release tag 不在公开仓里复制一份。副作用是 CI 不能假设检出自带基线 ref——`product-gates.yml` 的前端门因此改为复用同步脚本的 upstream remote 取回基线（见 `docs/VERIFICATION.md` §19） |
 | 分支保护 | 成品主线 `product/rc47` 上已开：禁 force-push、禁删除分支、对 admin 生效；**不**要求 PR、**不**要求必需状态检查（所以直推仍可用）。**保护是按分支生效的，换默认分支必须在新分支再开一次**，否则新主线其实没保护。开：`gh api -X PUT repos/Ylsssq926/StarBridge/branches/<分支>/protection` 传 `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null,"allow_force_pushes":false,"allow_deletions":false}`；回退：`gh api -X DELETE repos/Ylsssq926/StarBridge/branches/<分支>/protection`；查看：`gh api repos/Ylsssq926/StarBridge/branches/<分支>/protection` |
