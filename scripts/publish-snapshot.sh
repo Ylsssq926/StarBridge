@@ -33,7 +33,11 @@ msg="$(printf '星桥 StarBridge %s（上游基线 %s）\n\n由 dev 快照生成
 # 以远端 main 的最新提交为父，保证 fast-forward（main 受保护、禁止 force-push）。
 # 首个快照没有父提交，因此对外历史从这一条开始——正是"清空重传"要的效果。
 parent=""
-if git fetch --quiet "$REMOTE" "$PUB" 2>/dev/null; then
+if [ "${SNAPSHOT_ROOT:-0}" = "1" ]; then
+  # 清空重建：显式要求本次快照是根提交（对外历史从此开始）。用它会改动远端历史，
+  # 所以远端 main 必须先临时解除保护，推完再恢复。
+  echo "==> SNAPSHOT_ROOT=1：本次生成根提交"
+elif git fetch --quiet "$REMOTE" "$PUB" 2>/dev/null; then
   parent="$(git rev-parse FETCH_HEAD)"
 fi
 if [ -n "$parent" ] && [ "$(git rev-parse "$parent^{tree}")" = "$tree" ]; then
