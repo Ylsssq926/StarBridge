@@ -519,3 +519,17 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 | 与上一轮的区别 | rc.46 时代同一动作需要人工解 `model/channel_constraint.go` 的 2 处；rc.47 把上游那两处变动吸收进基线后，**main 上已不再冲突**。也就是说我们欠的"技术债"不是累积的，而是随每次基线抬升而清零 |
 | 结论怎么用 | 上游发下一个 tag 时，跑同一条命令；出现 `Patch failed` 就按 `docs/UPSTREAM_SYNC.md` 解那 1~2 处，再 `am --continue`，然后 `check`。这条链在 rc.46→rc.47、rc.47→main 两次真实动作里都走通了 |
 | 清理 | 演练工作树用完即删（`git worktree remove --force ../new-api-upstream-main && git worktree prune`），不留在本机占空间，也不让下一次 drill 撞上"工作树已存在" |
+
+## 26. 发行标记：tag + Release，以及随之处理的上游发布工作流（2026-10-26/27）
+
+成品需要一个不可变的落点，不能只靠"某个提交号"。这一节记录发行动作本身，以及为了让打 tag 不再
+触发一串失败工作流所做的处理。
+
+| 事项 | 结果 |
+|---|---|
+| 发行 tag | `starbridge-0.6.0`（**annotated**，打在成品主线 `product/rc47` 的成品提交上）；已推送。远端复核 `git ls-remote --tags starbridge` 同时返回 `refs/tags/starbridge-0.6.0` 与 `…^{}`（证明是 annotated 而非轻量 tag） |
+| GitHub Release | 已发布：`https://github.com/Ylsssq926/StarBridge/releases/tag/starbridge-0.6.0`；API 复核 `draft=false`、`prerelease=false`。正文写的都是已验证数字，并显式列出"未验证"三项（真实厂商 Key/出图、真实 Kiro/Antigravity 账号、公网 TLS 与多机）与许可证归属（AGPL-3.0 + 上游身份保留） |
+| 打 tag 前先关掉会误触发的上游工作流 | 继承自上游的 5 条都在 tag/手动时会用本仓 secrets 尝试推镜像或发 release：`Publish Docker image (Multi-arch)`、`Publish Docker image (manual branch)`、`Build Electron App`、`Release (Linux, macOS, Windows)`、`Sync Release to GitCode`。用 `gh api -X PUT .../actions/workflows/<id>/disable` 全部置为 `disabled_manually`，复核 5 条全 disabled；我们自己的 `Product Gates` / `Upstream Drill` 与上游测试 `CI` 仍 active |
+| tag 推送后的实际触发情况 | 推 tag 后 `gh run list` 只有 `Product Gates`（来自同批文档提交的 push）与它自己的定时运行，**没有任何发布类运行**。说明"先 disable 再打 tag"的顺序是对的；反过来（先打 tag）会立刻产生几条红色记录 |
+| 自动化是否真的活着 | `Product Gates` 的**每周定时**在 2026-10-26 08:41 UTC 自己跑过一次并 `success`（run `40293991567`）——不是只有手动才会跑。`Upstream Drill` 的 cron 是**每周日 03:00 UTC**，下一次 2026-11-01；到本节写成为止它只有两次手动记录，**尚未被定时触发过**，这句别写成"定时演练已稳定运行" |
+| 这一节不证明的事 | tag 不产生可下载的二进制或镜像（没有 registry；成品走 `docs/DEPLOY.md` 的 save/load）；Release 里的数字是"当时实测"，不随代码自动更新；关掉那 5 条工作流意味着上游的发布链在本仓不可用，要恢复得逐条 enable |
