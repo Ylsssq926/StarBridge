@@ -463,7 +463,8 @@ runner 上跑过 workflow"列为未验证项；本轮推上公开仓库后，run
 | 备份演练在 0.6.0 上 | `backup-drill.sh`：dump 226043 bytes → `pg_restore` 无错 → **38 张表行数一致** → 退出码 0 `BACKUP DRILL OK` |
 | **顺带抓到一处"看着 PASS 其实是空跑"** | 演练里"带日预算的渠道能否整轮存活"这项，在 harness 已清理渠道后是 `0 == 0` 也判 PASS（脚本自己只打印了一句 note）。改成**默认失败**并给补救步骤（先建一个带预算的渠道，或 `ALLOW_VACUOUS=1` 明确跳过）；实测两种路径：无种子时 `FAIL ... would be vacuous` + 退出码 1（且副库照常清理），我临时种一条渠道后 `PASS ... survived the round trip (1)` + 退出码 0 |
 | 我自己造成的脏数据与善后 | 那个一次性种子脚本写错了：`--delete` 那次仍先创建（id 410）再删，于是把 409 留在 PoC 库里。用一次性容器挂原卷核对（角色是 `newapi` 不是 `postgres`，第一次连失败就是这个原因），`DELETE 1` 后 `select count(*) from channels` = **0**，随即停掉一次性容器并删掉脚本。要点：各 harness 的自清理本来就是把渠道数清到 0 的，是我这次多出来的 |
-| 本地布局（这是个真陷阱） | 本会话默认目录 `F:\Project\new-api` 是**另一个克隆**，仍停在迁移前的 `feat/channel-daily-token-limit`（工作树干净，且已推到 `jonathan/feat/...`，没有丢失风险）；成品主线在 `F:\Project\new-api-v1.0.0-rc.47`（旧线在 `new-api-rc46`）。我没有删除那个克隆——它不是我的，也没有丢失风险，只把"哪儿是哪"写进 `docs/OPERATIONS.md` §10 |
+| 本地布局（这是个真陷阱） | 本会话默认目录 `F:\Project\new-api` 是**另一个克隆**，仍停在迁移前的 `feat/channel-daily-token-limit`（工作树干净，且已推到 `jonathan/feat/...`，没有丢失风险）；成品主线在 `F:\Project\new-api-v1.0.0-rc.47`（旧线在 `new-api-rc46`）。我没有删除那个克隆——它不是我的，也没有丢失风险，只把"哪儿是哪"写进 `docs/OPERATIONS.md` §10 **（本行已被 §27 取代：2026-10-27 三个目录已合并成 `F:\Project
+ew-api` 一个）** |
 | 收尾与未覆盖 | 用完 Docker 执行 `docker desktop stop`（实测 `✓ Stopping Docker Desktop`），不再留 `vmmem` 常驻；`meme-adventure` 与两个我判断不清归属的 `postgres`/`redis` 容器**没有动**。未覆盖：真实厂商 key 与真实账号（#9/#11）、GitHub Release 发布链（打 tag 会激活上游三条 workflow，见 §19）、以及 `product/daily-limit` 与 `product/rc47` 在切换点之后的文档分叉 |
 
 ## 23. 密钥扫描报警的处置，以及那条报警顺带挖出的真缺陷（2026-10-26）
@@ -533,3 +534,18 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 | tag 推送后的实际触发情况 | 推 tag 后 `gh run list` 只有 `Product Gates`（来自同批文档提交的 push）与它自己的定时运行，**没有任何发布类运行**。说明"先 disable 再打 tag"的顺序是对的；反过来（先打 tag）会立刻产生几条红色记录 |
 | 自动化是否真的活着 | `Product Gates` 的**每周定时**在 2026-10-26 08:41 UTC 自己跑过一次并 `success`（run `40293991567`）——不是只有手动才会跑。`Upstream Drill` 的 cron 是**每周日 03:00 UTC**，下一次 2026-11-01；到本节写成为止它只有两次手动记录，**尚未被定时触发过**，这句别写成"定时演练已稳定运行" |
 | 这一节不证明的事 | tag 不产生可下载的二进制或镜像（没有 registry；成品走 `docs/DEPLOY.md` 的 save/load）；Release 里的数字是"当时实测"，不随代码自动更新；关掉那 5 条工作流意味着上游的发布链在本仓不可用，要恢复得逐条 enable |
+
+## 27. 把三个本地目录合并成一个（2026-10-27）
+
+用户反馈的原话是"同时创建出来三个文件夹……我甚至都无法知道你现在做的更新是否是在我们本体目录"。
+这不是误报：目录确实有三个，而且是我造成的。这一节记录它们各自是什么、怎么合并的、删了什么。
+
+| 事项 | 事实 |
+|---|---|
+| 三个目录分别是什么 | ① `F:\Project\new-api`：用户早期自己克隆的仓库，停在迁移前的 `feat/channel-daily-token-limit`；② `F:\Project\new-api-rc46`：我 2026-10-25 迁移时新建的仓库本体（`.git` 在它里面）；③ `F:\Project\new-api-v1.0.0-rc.47`：**同一个仓库的 worktree**（第二份检出），当时为了把 rc.47 演练做在不影响主线的独立目录里，后来被我直接提成了主线。**Why 会这样**：`git worktree` 让一个仓库可以有多个工作目录，这在做"重放演练、不能弄脏主线"时是有用的；但我没有在使用完之后把它收敛回一个目录，也没有把"哪个才是主线"写在用户会看的地方——这是我的失误，不是 git 的 |
+| 删除前做的安全核查 | 旧克隆：工作树干净（0 处 tracked 改动）、当前分支相对 `jonathan/feat/channel-daily-token-limit` **0 个未推送提交**；那个没跟踪远端的 `backup/vet-cleanups-included` 分支**先推到了用户自己的旧仓库**（`git push jonathan backup/vet-cleanups-included` → `[new branch]`），确保里面的 3 个中间版本提交不会因为删目录而消失。台账：HEAD 曾是 `ac98d145`，659 个 tag 均由上游可重新获取 |
+| 合并动作 | ① 在仓库本体里 `git checkout product/rc47`；② `git worktree remove --force ../new-api-v1.0.0-rc.47` + `prune`（工作树里的 1.2 GB `node_modules` 本就是生成物，未保留）；③ 把旧克隆的内容清空（Qoder 会话的工作目录就是它，直接改名会 `Device or resource busy`，所以保留目录壳、清内容）；④ 把仓库本体的 `.git` 与工作文件整体搬进 `F:\Project\new-api`，删掉空的 `new-api-rc46`。本地 `.env`（含 PoC 凭据，gitignore）先备份再还原 |
+| 合并后的自检 | `F:\Project\new-api` 是唯一目录；`git branch --show-current` = `product/rc47`；HEAD = `bced7a71d`；`PRODUCT_VERSION` = 0.6.0；`upstream-sync.sh base` = `v1.0.0-rc.47`；`export-series` → **71 patch == 71 提交、覆盖 89 个功能文件**；`git tag` 含 `starbridge-0.6.0`；`git worktree list` 只有它自己；`git status` 无未跟踪非忽略文件；两个远端都在（`origin`=上游、`starbridge`=公开仓） |
+| 历史分支仍然可用 | 同一仓库里保留 `product/daily-limit`（rc.46 冻结线，只作证据落点）与 `rehearsal-rc47`（早期 53 提交彩排）。它们是**分支**，不占目录，需要对比时 `git checkout` 即可 |
+| 以后怎么避免再乱 | 规则写进 `docs/OPERATIONS.md` §10 与项目备忘：**日常只用 `F:\Project\new-api` 一个目录**；需要演练新上游版本时由 `drill` 自己在 `../new-api-<tag>` 建临时工作树，用完 `git worktree remove` + `prune`。不要手工再开第二份长期检出 |
+| 这一段不证明的事 | 合并只发生在本地目录层面，没有改动任何远端分支或 tag；GitHub 上的 `product/rc47`、`product/daily-limit`、`starbridge-0.6.0` 与合并前完全一致（本节未推送任何代码改动，只提交了文档） |
