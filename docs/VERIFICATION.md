@@ -549,3 +549,30 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 | 历史分支仍然可用 | 同一仓库里保留 `product/daily-limit`（rc.46 冻结线，只作证据落点）与 `rehearsal-rc47`（早期 53 提交彩排）。它们是**分支**，不占目录，需要对比时 `git checkout` 即可 |
 | 以后怎么避免再乱 | 规则写进 `docs/OPERATIONS.md` §10 与项目备忘：**日常只用 `F:\Project\new-api` 一个目录**；需要演练新上游版本时由 `drill` 自己在 `../new-api-<tag>` 建临时工作树，用完 `git worktree remove` + `prune`。不要手工再开第二份长期检出 |
 | 这一段不证明的事 | 合并只发生在本地目录层面，没有改动任何远端分支或 tag；GitHub 上的 `product/rc47`、`product/daily-limit`、`starbridge-0.6.0` 与合并前完全一致（本节未推送任何代码改动，只提交了文档） |
+
+## 28. 对外仓库清空重传：单提交快照（2026-10-27）
+
+用户的要求是"远端仓库直接清空重新传、不需要之前的记录，完全准备好部署"。这带来一个冲突：
+`drill` / `export-series` 依赖**本地的上游祖先链**才能把补丁重放到新 tag 上；如果连本地也压成
+单提交，跟上游的能力就断了。因此采用**双线**：
+
+- 本地 `dev`：开发线，保留完整历史（含上游祖先链），所有门禁与 drill 在它上面跑；
+- 远端 `main`：**对外快照线**，从零开始、首个快照就是一个根提交，只含"能直接部署的成品"；
+- 发布脚本 `scripts/publish-snapshot.sh`：把 `dev` 的树压成一个快照提交，**追加**到 `main` 并
+  fast-forward 推送（不是强推，所以 `main` 可以一直开着分支保护），必要时打 `v<版本>` tag。
+
+本次重建执行的动作（可复核）：
+
+| 步骤 | 内容 |
+|---|---|
+| 1 | 本地 `product/rc47` 改名 `dev`；CI 的 push 触发条件从 `product/*` 改为 `main` + `dev` |
+| 2 | 生成首个快照：`dev` 的树 → 根提交 → 本地 `main`；校验 `main^{tree} == dev^{tree}` |
+| 3 | 删除远端所有旧分支（`product/rc47`、`product/daily-limit`、5 条 dependabot 分支）与旧 tag `starbridge-0.6.0`、旧 Release |
+| 4 | 推送 `main`（首个快照、无父提交）；把默认分支设为 `main`；对 `main` 开保护（禁 force/删除、对 admin 生效） |
+| 5 | 推 `v0.6.0`（annotated，指向快照提交）；按快照内容发 Release |
+| 6 | 验收：远端分支只有 `main`、tag 只有 `v0.6.0`、`main` 只有 1 个提交且树与本地 `dev` 一致、CI 在 `main` 上全绿、从远端全新克隆能起服务 |
+
+验收判据（不满足就不算完成）：分支/tag 数量与名字精确匹配；`main` 的树哈希等于 `dev` 的树哈希；
+`gh run list --branch main` 最新一次三 job success；全新克隆后 `docker compose up -d` 能 healthy
+且 `/api/status` 自报 `0.6.0`。本次执行的实测结果记在 Release 说明与当次交付汇报里；
+若后续再发布，同样按上表第 2/4/5/6 步复核。
