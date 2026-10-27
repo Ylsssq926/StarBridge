@@ -111,6 +111,11 @@ jobs:
           ls -l dist | head
 
   sync-integrity:
+    # 只在开发线（dev）跑：这一块验的是"补丁能重放到基线 tag 上"，依赖分支带有上游祖先链。
+    # 快照分支 main 的提交是根提交（历史从零开始），format-patch 会把整棵树当成一个补丁，
+    # series 模型对它不成立（实测：main 上导出 1 patch / 2703 文件，覆盖校验必然报错）。
+    # main 上由 backend + frontend 两个 job 证明"这棵树能构建、测试能过"，重放正确性由 dev 与每周 drill 保证。
+    if: github.ref_name != 'main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
