@@ -47,7 +47,7 @@ fi
 echo "==> 推送 $PUB 到 $REMOTE（fast-forward，不需要强推）"
 git push "$REMOTE" "$PUB:$PUB"
 
-tag="v$VERSION"
+tag="starbridge-$VERSION"   # 带上品牌前缀：裸 v<版本> 会和上游自己的历史 tag 撞名
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
   echo "==> tag $tag 已存在，指向 $(git rev-parse --short "refs/tags/$tag")"
 else

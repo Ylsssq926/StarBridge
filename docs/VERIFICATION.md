@@ -569,8 +569,8 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 | 2 | 生成首个快照：`dev` 的树 → 根提交 → 本地 `main`；校验 `main^{tree} == dev^{tree}` |
 | 3 | 删除远端所有旧分支（`product/rc47`、`product/daily-limit`、5 条 dependabot 分支）与旧 tag `starbridge-0.6.0`、旧 Release |
 | 4 | 推送 `main`（首个快照、无父提交）；把默认分支设为 `main`；对 `main` 开保护（禁 force/删除、对 admin 生效） |
-| 5 | 推 `v0.6.0`（annotated，指向快照提交）；按快照内容发 Release |
-| 6 | 验收：远端分支只有 `main`、tag 只有 `v0.6.0`、`main` 只有 1 个提交且树与本地 `dev` 一致、CI 在 `main` 上全绿、从远端全新克隆能起服务 |
+| 5 | 推 `starbridge-0.6.0`（annotated，指向快照提交）；按快照内容发 Release |
+| 6 | 验收：远端分支只有 `main`、tag 只有 `starbridge-0.6.0`、`main` 只有 1 个提交且树与本地 `dev` 一致、CI 在 `main` 上全绿、从远端全新克隆能起服务 |
 
 验收判据（不满足就不算完成）：分支/tag 数量与名字精确匹配；`main` 的树哈希等于 `dev` 的树哈希；
 `gh run list --branch main` 最新一次三 job success；全新克隆后 `docker compose up -d` 能 healthy

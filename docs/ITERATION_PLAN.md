@@ -5,7 +5,7 @@
 **两条线的分工（2026-10-27 起）**：本地 `dev` = 开发线，保留完整上游祖先链（`drill` / `export-series`
 依赖它把补丁重放到新 tag）；远端 `main` = **对外快照线**，已清空重建，起始只有**一个提交**，
 只放"能直接部署的成品"，没有开发历史。发布 = `./scripts/publish-snapshot.sh`：把 `dev` 的树压成
-一个快照提交追加到 `main` 并推送（fast-forward，不需要强推），同时打 `v<版本>` tag。
+一个快照提交追加到 `main` 并推送（fast-forward，不需要强推），同时打 `starbridge-<版本>` tag。
 基线 `v1.0.0-rc.47`，成品版本 `0.6.0`；冻结的历史分支 `product/daily-limit`（rc.46/0.5.0）与
 `rehearsal-rc47` 只作证据留在本地，不再提交。
 
