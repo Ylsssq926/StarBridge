@@ -48,8 +48,13 @@ else
   echo "==> 快照 $PUB = $(git rev-parse --short "$commit")（$VERSION / $BASE，父=${parent:-无，根提交}）"
 fi
 
-echo "==> 推送 $PUB 到 $REMOTE（fast-forward，不需要强推）"
-git push "$REMOTE" "$PUB:$PUB"
+if [ "${SNAPSHOT_ROOT:-0}" = "1" ]; then
+  echo "==> 推送 $PUB 到 $REMOTE（根提交重建：必须强推，先确保远端保护已临时解除）"
+  git push --force "$REMOTE" "$PUB:$PUB"
+else
+  echo "==> 推送 $PUB 到 $REMOTE（fast-forward，不需要强推）"
+  git push "$REMOTE" "$PUB:$PUB"
+fi
 
 tag="starbridge-$VERSION"   # 带上品牌前缀：裸 v<版本> 会和上游自己的历史 tag 撞名
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
