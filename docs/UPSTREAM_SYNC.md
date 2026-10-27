@@ -83,7 +83,7 @@
 失败时：
 
 ```bash
-cd ../new-api-v1.0.0-rc.47
+cd ../new-api-<tag>
 git am --abort          # 整体退回干净的 tag 状态
 ```
 
@@ -104,7 +104,7 @@ PATCH_FILES="patches/legacy/channel-daily-limit.patch" \
 如果 `git apply --3way` 留下冲突：
 
 ```bash
-cd ../new-api-v1.0.0-rc.47
+cd ../new-api-<tag>
 git status
 # 编辑冲突文件，保留上游新逻辑 + 日限额过滤/结算钩子
 git diff --check
@@ -152,13 +152,13 @@ git diff --check
 快速检查（复用主工作区的 `web/dist`，不重建前端）：
 
 ```bash
-./scripts/upstream-sync.sh check ../new-api-v1.0.0-rc.47
+./scripts/upstream-sync.sh check ../new-api-<tag>
 ```
 
 发布前完整检查（在 worktree 内真实构建前端 + typecheck + 后端回归）：
 
 ```bash
-./scripts/upstream-sync.sh check-full ../new-api-v1.0.0-rc.47
+./scripts/upstream-sync.sh check-full ../new-api-<tag>
 ```
 
 `check` 包含：
