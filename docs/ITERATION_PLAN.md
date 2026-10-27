@@ -2,9 +2,12 @@
 
 ## 0. 当前状态与恢复点（2026-10-26，供下一次接手直接照做）
 
-**你现在看到的这条分支就是成品主线**：基线 `v1.0.0-rc.47`，成品版本 `0.6.0`。
-上一代主线 `product/daily-limit`（基线 rc.46、版本 0.5.0）已冻结，只作为 §19/§20 证据的落点，
-不要再往它提交 —— 否则会立刻出现"两条主线各自漂"的最坏局面。
+**两条线的分工（2026-10-27 起）**：本地 `dev` = 开发线，保留完整上游祖先链（`drill` / `export-series`
+依赖它把补丁重放到新 tag）；远端 `main` = **对外快照线**，已清空重建，起始只有**一个提交**，
+只放"能直接部署的成品"，没有开发历史。发布 = `./scripts/publish-snapshot.sh`：把 `dev` 的树压成
+一个快照提交追加到 `main` 并推送（fast-forward，不需要强推），同时打 `v<版本>` tag。
+基线 `v1.0.0-rc.47`，成品版本 `0.6.0`；冻结的历史分支 `product/daily-limit`（rc.46/0.5.0）与
+`rehearsal-rc47` 只作证据留在本地，不再提交。
 
 提交数、patch 数、以及"当前基线是谁"都不在本文固化（写成数字一定腐烂），用命令自取：
 
@@ -16,10 +19,10 @@
 本地 `patches/series/` 是生成物且 gitignore；CI 的 `sync-integrity` 跑的是同一条命令，
 换基线后实测输出 `60 patches == 60 commits / 87 功能文件`（run `40252592779`）。
 
-**仓库已公开**：远端 `starbridge` = `https://github.com/Ylsssq926/StarBridge.git`，默认分支
-`product/rc47`，推的是含上游完整历史的分支（署名/`LICENSE`/`NOTICE` 原样保留），**没有推 tag**。
-分支保护已开（禁 force-push、禁删除、对 admin 生效；仍可直推）—— 注意保护是**按分支**生效的，
-换默认分支后要在新分支上再开一次，命令见 `docs/OPERATIONS.md` §10。
+**仓库**：远端 `starbridge` = `https://github.com/Ylsssq926/StarBridge.git`，默认分支 **`main`**
+（单提交快照线，署名 / `LICENSE` / `NOTICE` 原样保留）；`origin` 仍指上游 `QuantumNous/new-api`。
+`main` 已开保护（禁 force-push、禁删除、对 admin 生效）；发布走追加提交，所以保护不会挡发布。
+命令见 `docs/OPERATIONS.md` §10。
 
 跟进节奏（**不要按月**）：上游 10-12/10-17/10-21/10-25 各发一个 rc，实测间隔 4~5 天，
 所以触发条件是"上游发了新 tag"，下面三条按周跑即可（都不需要凭据；非 0 退出即代表要人工处理）：
