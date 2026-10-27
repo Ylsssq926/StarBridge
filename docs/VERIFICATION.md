@@ -576,3 +576,12 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 `gh run list --branch main` 最新一次三 job success；全新克隆后 `docker compose up -d` 能 healthy
 且 `/api/status` 自报 `0.6.0`。本次执行的实测结果记在 Release 说明与当次交付汇报里；
 若后续再发布，同样按上表第 2/4/5/6 步复核。
+
+**§28 补充（2026-10-27，CI 在 main 上实测暴露的一条规则）**：快照分支不适合跑"补丁重放"类校验。
+现象：`main` 首个快照推送后，`sync-integrity` 报 `series: 1 patches` 且 `NOT COVERED by series: …`（列出全部我方文件）。
+根因：快照提交是**根提交**，`git format-patch v1.0.0-rc.47..HEAD` 在无祖先关系时把整棵树（实测 2703 个功能文件）
+当成一个补丁，而 `verify-series` 比对的是"基线之上的真实改动集"（89 个文件），两者必然不一致；
+`status` 也会打印"Behind upstream: 6625 commits"这种对快照无意义的数字。
+处理：`product-gates.yml` 里给 `sync-integrity` 加 `if: github.ref_name != 'main'`——**重放正确性由 `dev` 与每周 drill 保证，
+`main` 上只由 backend + frontend 证明"这棵树能构建、测试能过"**。实测：`main` 上 backend/frontend 两个 job 是通过的。
+这条属于"不许用错模型去验错的对象的典型"：门禁本身没错，错在把它指向了一个不满足前提的分支。
