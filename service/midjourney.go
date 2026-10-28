@@ -94,6 +94,8 @@ func SettleMidjourneyTaskBilling(relayInfo *relaycommon.RelayInfo, task *model.M
 	if err := IncreaseChannelDailyRequestUsage(task.BillingChannelId); err != nil {
 		common.SysError(err.Error())
 	}
+	IncreaseUserGroupDailyUsage(task.UserId, relayInfo.UsingGroup, 0, true)
+
 	return true, billingErr
 }
 

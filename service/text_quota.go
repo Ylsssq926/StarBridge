@@ -471,6 +471,7 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 			logger.LogError(ctx, common.LogText("channel daily request usage not recorded: %s", err.Error()))
 		}
 	}
+	IncreaseUserGroupDailyUsage(relayInfo.UserId, relayInfo.UsingGroup, int64(summary.PromptTokens+summary.CompletionTokens), true)
 
 	if err := SettleBilling(ctx, relayInfo, summary.Quota); err != nil {
 		logger.LogError(ctx, common.LogText("error settling billing: %s", err.Error()))

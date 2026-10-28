@@ -55,15 +55,19 @@ const (
 	ErrorCodeGenRelayInfoFailed ErrorCode = "gen_relay_info_failed"
 
 	// channel error
-	ErrorCodeChannelNoAvailableKey          ErrorCode = "channel:no_available_key"
-	ErrorCodeChannelParamOverrideInvalid    ErrorCode = "channel:param_override_invalid"
-	ErrorCodeChannelHeaderOverrideInvalid   ErrorCode = "channel:header_override_invalid"
-	ErrorCodeChannelModelMappedError        ErrorCode = "channel:model_mapped_error"
-	ErrorCodeChannelAwsClientError          ErrorCode = "channel:aws_client_error"
-	ErrorCodeChannelInvalidKey              ErrorCode = "channel:invalid_key"
-	ErrorCodeChannelResponseTimeExceeded    ErrorCode = "channel:response_time_exceeded"
+	ErrorCodeChannelNoAvailableKey            ErrorCode = "channel:no_available_key"
+	ErrorCodeChannelParamOverrideInvalid      ErrorCode = "channel:param_override_invalid"
+	ErrorCodeChannelHeaderOverrideInvalid     ErrorCode = "channel:header_override_invalid"
+	ErrorCodeChannelModelMappedError          ErrorCode = "channel:model_mapped_error"
+	ErrorCodeChannelAwsClientError            ErrorCode = "channel:aws_client_error"
+	ErrorCodeChannelInvalidKey                ErrorCode = "channel:invalid_key"
+	ErrorCodeChannelResponseTimeExceeded      ErrorCode = "channel:response_time_exceeded"
 	ErrorCodeChannelDailyTokenLimitExceeded   ErrorCode = "channel:daily_token_limit_exceeded"
 	ErrorCodeChannelDailyRequestLimitExceeded ErrorCode = "channel:daily_request_limit_exceeded"
+	ErrorCodeUserDailyTokenLimitExceeded      ErrorCode = "user:daily_token_limit_exceeded"
+	ErrorCodeUserDailyRequestLimitExceeded    ErrorCode = "user:daily_request_limit_exceeded"
+	ErrorCodeGroupDailyTokenLimitExceeded     ErrorCode = "group:daily_token_limit_exceeded"
+	ErrorCodeGroupDailyRequestLimitExceeded   ErrorCode = "group:daily_request_limit_exceeded"
 
 	// client request error
 	ErrorCodeReadRequestBodyFailed ErrorCode = "read_request_body_failed"
