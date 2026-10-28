@@ -267,3 +267,54 @@ export async function adminUnbindCustomOAuth(
   )
   return res.data
 }
+
+/** Per-day budgets for one user (admin). Usage comes from the counters the gateway enforces. */
+export interface UserDailyBudget {
+  user_id: number
+  username: string
+  group: string
+  daily_token_limit: number
+  tokens_used: number
+  daily_request_limit: number
+  requests_used: number
+}
+
+export async function getUserDailyBudget(
+  userId: number
+): Promise<ApiResponse<UserDailyBudget>> {
+  const res = await api.get(`/api/user/${userId}/daily_budget`)
+  return res.data
+}
+
+export async function updateUserDailyBudget(
+  userId: number,
+  body: { daily_token_limit: number; daily_request_limit: number }
+): Promise<ApiResponse<UserDailyBudget>> {
+  const res = await api.put(`/api/user/${userId}/daily_budget`, body)
+  return res.data
+}
+
+/** Per-day budgets configured for a group, with today's usage. */
+export interface GroupDailyBudget {
+  group: string
+  daily_token_limit: number
+  tokens_used: number
+  daily_request_limit: number
+  requests_used: number
+}
+
+export async function getGroupDailyBudgets(): Promise<
+  ApiResponse<GroupDailyBudget[]>
+> {
+  const res = await api.get('/api/group/daily_budget')
+  return res.data
+}
+
+export async function updateGroupDailyBudget(body: {
+  group: string
+  daily_token_limit: number
+  daily_request_limit: number
+}): Promise<ApiResponse<GroupDailyBudget>> {
+  const res = await api.put('/api/group/daily_budget', body)
+  return res.data
+}
