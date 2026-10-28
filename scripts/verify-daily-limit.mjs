@@ -6,6 +6,7 @@ const { user: ADMIN_USER, pass: ADMIN_PASS } = adminCredentials('verify-daily-li
 const CHANNEL_NAME = 'verify-daily-limit';
 const IMAGE_CHANNEL_NAME = 'verify-request-limit-image';
 const REQUEST_CHANNEL_NAME = 'verify-request-limit-text';
+const UG_CHANNEL_NAME = 'verify-user-group-budget';
 const IMAGE_MODEL = 'verify-image-model';
 const REQUEST_MODEL = 'verify-request-model';
 const TOKEN_NAME = 'verify-daily-limit';
@@ -285,6 +286,71 @@ async function main() {
     record('text request-budget channel created', false, 'create returned nothing');
   }
 
+  // Cases 8-9: the same daily budgets exist one level up — per user and per
+  // group. Enforcement must answer with its own error codes (user:/group:), and
+  // the admin endpoints must report the same counters enforcement reads.
+  // A fresh channel with no channel-level budget keeps these cases independent.
+  const ugChannel = await createChannel(UG_CHANNEL_NAME, REQUEST_MODEL, {});
+  if (ugChannel) {
+    await waitCache();
+    const userBudgetPath = `/api/user/${adminId}/daily_budget`;
+    const readUser = await api(userBudgetPath);
+    const userBase = Number(readUser.json?.data?.requests_used ?? 0);
+    await api(userBudgetPath, { method: 'PUT', body: { daily_token_limit: 0, daily_request_limit: userBase + 1 } });
+    const u1 = await relayChat(apiKey, REQUEST_MODEL);
+    await new Promise((r) => setTimeout(r, 2000));
+    const u2 = await relayChat(apiKey, REQUEST_MODEL);
+    record(
+      'user daily request budget blocks with user: code',
+      u1.status === 200 && u2.status === 429 && u2.code === 'user:daily_request_limit_exceeded',
+      `statuses=${u1.status}/${u2.status} code=${u2.code || '-'}`
+    );
+    await api(userBudgetPath, { method: 'PUT', body: { daily_token_limit: 0, daily_request_limit: 0 } });
+    const u3 = await relayChat(apiKey, REQUEST_MODEL);
+    record('clearing the user budget unblocks', u3.status === 200, `status=${u3.status}`);
+
+    // The listing endpoint only returns groups that HAVE a budget configured, so
+    // configure an unlimited one first, then read the real usage before capping it.
+    await api('/api/group/daily_budget', {
+      method: 'PUT',
+      body: { group: 'default', daily_token_limit: 0, daily_request_limit: 0 },
+    });
+    const groupsBefore = await api('/api/group/daily_budget');
+    const rows = Array.isArray(groupsBefore.json?.data) ? groupsBefore.json.data : [];
+    const defaultRow = rows.find((r) => r.group === 'default');
+    const groupBase = Number(defaultRow?.requests_used ?? 0);
+    await api('/api/group/daily_budget', {
+      method: 'PUT',
+      body: { group: 'default', daily_token_limit: 0, daily_request_limit: groupBase + 1 },
+    });
+    const g1 = await relayChat(apiKey, REQUEST_MODEL);
+    await new Promise((r) => setTimeout(r, 2000));
+    const g2 = await relayChat(apiKey, REQUEST_MODEL);
+    record(
+      'group daily request budget blocks with group: code',
+      g1.status === 200 && g2.status === 429 && g2.code === 'group:daily_request_limit_exceeded',
+      `statuses=${g1.status}/${g2.status} code=${g2.code || '-'}`
+    );
+    await api('/api/group/daily_budget', {
+      method: 'PUT',
+      body: { group: 'default', daily_token_limit: 0, daily_request_limit: 0 },
+    });
+    const g3 = await relayChat(apiKey, REQUEST_MODEL);
+    record('clearing the group budget unblocks', g3.status === 200, `status=${g3.status}`);
+
+    // Settlement runs after the response is flushed, so let the last successful
+    // relay land before reading the counters back.
+    await new Promise((r) => setTimeout(r, 2000));
+    const userAfter = await api(userBudgetPath);
+    record(
+      'user budget endpoint reports the counters enforcement uses',
+      Number(userAfter.json?.data?.requests_used ?? -1) >= userBase + 2,
+      `requests_used=${userAfter.json?.data?.requests_used} base=${userBase}`
+    );
+  } else {
+    record('user/group budget channel created', false, 'create returned nothing');
+  }
+
   const cleanup = await api(`/api/channel/${channel.id}`, { method: 'DELETE' });
   record('cleanup channel deleted', cleanup.json.success === true, JSON.stringify(cleanup.json).slice(0, 80));
   // Harness cleanup convention: find the token by keyword (GET /api/token/ is
@@ -301,7 +367,7 @@ async function main() {
   record('token cleaned up', afterRows.filter((t) => t?.name === TOKEN_NAME).length === 0, `left=${afterRows.length}`);
 
   for (const stray of await listChannels()) {
-    if (['price-probe', CHANNEL_NAME, IMAGE_CHANNEL_NAME, REQUEST_CHANNEL_NAME].includes(stray.name)) {
+    if (['price-probe', CHANNEL_NAME, IMAGE_CHANNEL_NAME, REQUEST_CHANNEL_NAME, UG_CHANNEL_NAME].includes(stray.name)) {
       await api(`/api/channel/${stray.id}`, { method: 'DELETE' });
     }
   }
