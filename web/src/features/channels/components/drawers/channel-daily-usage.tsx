@@ -81,7 +81,14 @@ export function ChannelDailyUsage({ channelId }: { channelId: number }) {
     return null
   }
 
-  if (usage.daily_token_limit <= 0 && usage.daily_request_limit <= 0) {
+  const hasChannelBudget =
+    usage.daily_token_limit > 0 || usage.daily_request_limit > 0
+  // A multi-key channel can run on per-key budgets only; hiding the panel then
+  // would hide exactly the numbers an operator needs.
+  const hasKeyBudget = (usage.keys ?? []).some(
+    (key) => key.daily_token_limit > 0 || key.daily_request_limit > 0
+  )
+  if (!hasChannelBudget && !hasKeyBudget) {
     return null
   }
 
@@ -127,6 +134,41 @@ export function ChannelDailyUsage({ channelId }: { channelId: number }) {
           'A blocked request is counted once per channel-selection attempt (retries included).'
         )}
       </p>
+
+      {usage.keys && usage.keys.length > 0 ? (
+        <div className='border-t pt-2'>
+          <p className='text-muted-foreground text-xs font-medium'>
+            {t('Keys')}
+          </p>
+          <div className='mt-1 space-y-2'>
+            {usage.keys.map((key) => (
+              <div key={key.index} className='space-y-1'>
+                <div className='flex items-center justify-between gap-2 text-xs'>
+                  <span className='font-medium'>
+                    #{key.index} {key.key_tail}
+                  </span>
+                  {key.status !== 1 ? (
+                    <span className='text-destructive'>
+                      {t('Disabled')}
+                      {key.disabled_reason ? `: ${key.disabled_reason}` : ''}
+                    </span>
+                  ) : null}
+                </div>
+                <UsageRow
+                  label={t('Tokens used today')}
+                  used={key.tokens_used}
+                  limit={key.daily_token_limit}
+                />
+                <UsageRow
+                  label={t('Requests used today')}
+                  used={key.requests_used}
+                  limit={key.daily_request_limit}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

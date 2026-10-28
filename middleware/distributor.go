@@ -143,7 +143,22 @@ func Distribute() func(c *gin.Context) {
 			}
 		}
 		common.SetContextKey(c, constant.ContextKeyRequestStartTime, time.Now())
-		SetupContextForSelectedChannel(c, channel, modelRequest.Model)
+		// The key pick can fail on its own (no enabled key, or every enabled key
+		// over its per-key daily budget). Dropping that error here made a full key
+		// pool surface as a generic 500 downstream; answer with its real status.
+		if setupErr := SetupContextForSelectedChannel(c, channel, modelRequest.Model); setupErr != nil {
+			status := setupErr.StatusCode
+			if status == 0 {
+				status = http.StatusInternalServerError
+			}
+			message := setupErr.Error()
+			if setupErr.GetErrorCode() == types.ErrorCodeChannelKeyDailyLimitExceeded {
+				status = http.StatusTooManyRequests
+				message = i18n.T(c, i18n.MsgDistributorChannelKeyDailyLimitExceeded, map[string]any{"Channel": channel.Id})
+			}
+			abortWithOpenAiMessage(c, status, message, setupErr.GetErrorCode())
+			return
+		}
 		c.Next()
 		if channel != nil && c.Writer != nil && c.Writer.Status() < http.StatusBadRequest {
 			service.RecordChannelAffinity(c, channel.Id)
@@ -726,7 +741,7 @@ func SetupContextForSelectedChannel(c *gin.Context, channel *model.Channel, mode
 	common.SetContextKey(c, constant.ContextKeyChannelModelMapping, channel.GetModelMapping())
 	common.SetContextKey(c, constant.ContextKeyChannelStatusCodeMapping, channel.GetStatusCodeMapping())
 
-	key, index, newAPIError := channel.GetNextEnabledKey()
+	key, index, newAPIError := service.NextKeyWithinDailyBudget(channel)
 	if newAPIError != nil {
 		return newAPIError
 	}

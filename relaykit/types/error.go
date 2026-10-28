@@ -68,6 +68,7 @@ const (
 	ErrorCodeUserDailyRequestLimitExceeded    ErrorCode = "user:daily_request_limit_exceeded"
 	ErrorCodeGroupDailyTokenLimitExceeded     ErrorCode = "group:daily_token_limit_exceeded"
 	ErrorCodeGroupDailyRequestLimitExceeded   ErrorCode = "group:daily_request_limit_exceeded"
+	ErrorCodeChannelKeyDailyLimitExceeded     ErrorCode = "channel:key_daily_limit_exceeded"
 
 	// client request error
 	ErrorCodeReadRequestBodyFailed ErrorCode = "read_request_body_failed"

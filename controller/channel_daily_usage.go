@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -15,7 +16,7 @@ import (
 // counters, which roll over at local midnight.
 func channelDailyUsageSnapshot(channel *model.Channel) gin.H {
 	setting := channel.GetSetting()
-	return gin.H{
+	snapshot := gin.H{
 		"channel_id":          channel.Id,
 		"name":                channel.Name,
 		"status":              channel.Status,
@@ -30,6 +31,67 @@ func channelDailyUsageSnapshot(channel *model.Channel) gin.H {
 		"reject_selection_attempts_today": common.GetChannelDailyRejectUsage(channel.Id),
 		"retry_times":                     model.CurrentRequestPolicy().RetryTimes,
 	}
+
+	// Multi-key channels also track each key separately: per-key budgets are
+	// what lets one dead or exhausted account leave the pool without taking the
+	// whole channel offline.
+	if channel.ChannelInfo.IsMultiKey {
+		setting := channel.GetSetting()
+		keys := channel.GetKeys()
+		rows := make([]gin.H, 0, len(keys))
+		for index := range keys {
+			key := strconv.Itoa(index)
+			tokenLimit := setting.KeyDailyTokenLimits[key]
+			requestLimit := setting.KeyDailyRequestLimits[key]
+			rows = append(rows, gin.H{
+				"index":               index,
+				"key_tail":            maskKeyTail(keys[index]),
+				"status":              keyStatus(channel, index),
+				"disabled_reason":     keyDisabledReason(channel, index),
+				"disabled_time":       keyDisabledTime(channel, index),
+				"daily_token_limit":   tokenLimit,
+				"tokens_used":         common.GetKeyDailyTokenUsage(channel.Id, index),
+				"daily_request_limit": requestLimit,
+				"requests_used":       common.GetKeyDailyRequestUsage(channel.Id, index),
+			})
+		}
+		snapshot["keys"] = rows
+	}
+	return snapshot
+}
+
+// maskKeyTail exposes only the last four characters of a key so an operator can
+// tell keys apart without the response becoming a credential dump.
+func maskKeyTail(key string) string {
+	key = strings.TrimSpace(key)
+	if len(key) <= 4 {
+		return strings.Repeat("*", len(key))
+	}
+	return "***" + key[len(key)-4:]
+}
+
+func keyStatus(channel *model.Channel, index int) int {
+	if channel.ChannelInfo.MultiKeyStatusList == nil {
+		return common.ChannelStatusEnabled
+	}
+	if status, ok := channel.ChannelInfo.MultiKeyStatusList[index]; ok {
+		return status
+	}
+	return common.ChannelStatusEnabled
+}
+
+func keyDisabledReason(channel *model.Channel, index int) string {
+	if channel.ChannelInfo.MultiKeyDisabledReason == nil {
+		return ""
+	}
+	return channel.ChannelInfo.MultiKeyDisabledReason[index]
+}
+
+func keyDisabledTime(channel *model.Channel, index int) int64 {
+	if channel.ChannelInfo.MultiKeyDisabledTime == nil {
+		return 0
+	}
+	return channel.ChannelInfo.MultiKeyDisabledTime[index]
 }
 
 // GetChannelDailyUsage is read-only observability for the two per-day budgets:
