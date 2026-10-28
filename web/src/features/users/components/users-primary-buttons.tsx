@@ -16,16 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Plus } from 'lucide-react'
+import { Gauge, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { useState } from 'react'
 
+import { GroupDailyBudgetDialog } from './group-daily-budget-dialog'
 import { useUsers } from './users-provider'
 
 export function UsersPrimaryButtons() {
   const { t } = useTranslation()
   const { setOpen, setCurrentRow } = useUsers()
+  const [groupBudgetOpen, setGroupBudgetOpen] = useState(false)
 
   const handleCreate = () => {
     setCurrentRow(null)
@@ -34,6 +37,11 @@ export function UsersPrimaryButtons() {
 
   return (
     <div className='flex gap-2'>
+      <Button size='sm' variant='outline' onClick={() => setGroupBudgetOpen(true)}>
+        <Gauge className='h-4 w-4' />
+        {t('Group daily budgets')}
+      </Button>
+      <GroupDailyBudgetDialog open={groupBudgetOpen} onOpenChange={setGroupBudgetOpen} />
       <Button size='sm' onClick={handleCreate}>
         <Plus className='h-4 w-4' />
         {t('Add User')}
