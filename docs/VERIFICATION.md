@@ -621,3 +621,19 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 | 浏览器实测 | 渠道抽屉「其它设置」的面板显示「密钥」区：`#0 ***1111`（请求数 `0 / 5`，正是配置的每把 key 限额）与 `#1 ***2222`（无限制） |
 | 质量门 | `go build ./...`、`router`/`common` 测试、`tsgo -b` 1,409 文件、`vitest run src/features/channels` **368/368**、oxlint 改动文件 0/0 |
 | 这一段不证明的事 | 自动摘除/冷却还没做；per-key 预算只覆盖文本 relay（不覆盖任务提交与轮询）；没有 UI 编辑 per-key 限额（只能改渠道 setting JSON）；无 Redis 时多实例计数不一致（沿用渠道预算的既有结论） |
+
+## 31. 失效 key 自动摘除与冷却恢复（0.9.0，2026-10-28）
+
+"账号池治理"的第二半。上游其实**已经会**在失败时禁用"出错的那把 key"（
+`UpdateChannelStatus(channelId, usingKey, …)` 会按 key 写状态、原因、时间），但禁用是**永久**的：
+一次瞬时 401/429 就永久少一把 key，只能人工放开。这一节记录补上的冷却恢复与端到端证据。
+
+| 事项 | 结果 |
+|---|---|
+| 配置 | 选项 `MultiKeyAutoRecoverMinutes`（默认 30，`<= 0` 关闭自动恢复，回到"等人工"的上游行为）；可通过既有的 `/api/option/` 热改，实测设置后立刻读回 |
+| 决策 | 抽成纯函数 `keyCooldownElapsed`：只对状态=自动禁用生效；手动禁用永不自动恢复；没有禁用时间的 key 一律不动。单表测试覆盖 6 种组合 |
+| 触发路径 | ① 选路时惰性恢复（渠道还在服务）；② 每分钟后台任务扫"整条渠道因 key 全禁而停用"的渠道——它们不会被选路，惰性路径够不着。恢复复用 `UpdateChannelStatus(..., enabled)`，状态/abilities/缓存一次写对 |
+| 端到端（真实栈 + mock 上游） | harness **25/25**：mock 对含 `bad` 的 key 首次返回 401 → 该 key 状态变 3、`disabled_reason=status_code=401, invalid api key (mock)`，健康 key 继续 200；把冷却设为 1 分钟、等 65 秒发一次请求 → key 状态回到 1 且请求 200 |
+| 三个踩坑（都已记进用例注释） | ① **自动禁用是 opt-in**：`AutomaticDisableChannelEnabled` 默认 `false`，不显式打开则禁用与恢复都不会发生；② 第一版断言只看探针状态，但"永久 401 的 key 刚恢复就再次失败"是**正确行为**，改成让 mock 只失败一次，断言才对应"恢复且可用"；③ 旧 mock 进程一直占着 3999、新 mock 启动失败，导致前两次改动**根本没生效**——`netstat` 找到监听 PID 后清掉才复现出正确结果 |
+| 质量门 | `go build ./...`、`model`（含新增 `TestKeyCooldownElapsed`）/`common`/`router` 测试通过；前端未改（本版无 UI 变更） |
+| 这一段不证明的事 | 恢复只按时间判断，不看失败次数或失败类型；"每分钟扫一次"意味着全渠道停用后的恢复最多延迟约 1 分钟；旁路容器里的账号状态仍未接进来（账号池治理的第三段）；真实上游的限流/风控语义（例如 429 是否需要更长冷却）没有实测 |
