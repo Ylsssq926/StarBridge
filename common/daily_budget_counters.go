@@ -1,6 +1,7 @@
 package common
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -163,4 +164,15 @@ func GetGroupDailyBudget(group string) DailyBudget {
 	groupDailyBudgetCache.Unlock()
 
 	return parsed[group]
+}
+
+// GetAllGroupDailyBudgets returns a copy of the configured group budgets. Callers
+// may mutate the copy; the cache keeps its own map.
+func GetAllGroupDailyBudgets() map[string]DailyBudget {
+	GetGroupDailyBudget("__warm__") // ensures the cache is parsed for the current raw option
+	groupDailyBudgetCache.RLock()
+	defer groupDailyBudgetCache.RUnlock()
+	out := make(map[string]DailyBudget, len(groupDailyBudgetCache.byGroup))
+	maps.Copy(out, groupDailyBudgetCache.byGroup)
+	return out
 }
