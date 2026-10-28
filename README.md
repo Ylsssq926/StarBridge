@@ -1,3 +1,58 @@
+# 星桥 StarBridge
+
+**给每个渠道装上"每日预算"的 AI 网关发行版**，跟随上游 [New API](https://github.com/QuantumNous/new-api) 的 release 演进。
+
+> StarBridge is a distribution of New API focused on per-channel daily budgets, visible usage, and a
+> maintained upgrade path back to upstream. Upstream identity and attribution are preserved (AGPL-3.0).
+
+## 这一版（0.6.0，上游基线 `v1.0.0-rc.47`）提供什么
+
+- **两条独立的当日预算**：每条渠道可设可计费 token 与可计费请求数；到额返回 `429`
+  （`channel:daily_token_limit_exceeded` / `channel:daily_request_limit_exceeded`），按本地零点清零。
+  请求预算是关键：生图、按次计费这类上游不回报 token，只设 token 限额等于没有限制。
+- **预算看得见**：渠道抽屉里显示当日用量；只读接口 `GET /api/channel/daily_usage[/:id]`
+  额外返回"被跳过"计数（单位是选路尝试，同时给 `retry_times` 便于解读）。
+- **批量接入**：`scripts/import-channels.mjs` 用一个 JSON 导入异构渠道，密钥只从环境变量读取。
+- **可跟上游**：`./scripts/upstream-sync.sh drill <ref>` 一条命令完成"冲突面预估 → 重放补丁 →
+  构建 + 回归 + 类型门"。上游每 4~5 天一个 rc，实测对 `upstream/main` 零冲突 `DRILL OK`。
+- **可运维**：备份恢复演练、跨平台门禁、快照发布脚本，全部附可复现证据（见 `docs/VERIFICATION.md`）。
+
+## 部署
+
+```bash
+cp .env.product.example .env      # 改 4 个值：两个数据库口令、SESSION_SECRET、管理员口令
+docker compose -f docker-compose.poc.yml up -d
+# 浏览器打开 http://<服务器IP>:3800/setup 创建管理员
+```
+
+完整步骤（含"服务器上没有 Go/Bun 时怎么搬镜像"）见 **`docs/DEPLOY.md`**。
+镜像 tag：`new-api-daily-limit:{0.6.0,local}`、`starbridge-gateway:{0.6.0,local}`。
+
+## 这个仓库是怎么组织的
+
+| 位置 | 说明 |
+|---|---|
+| `main`（默认分支） | **发布快照**：单个提交，只放能直接部署的成品，不含开发历史 |
+| 本地 `dev`（不公开） | 开发线，保留完整的上游祖先链；`drill`/`export-series` 依赖它 |
+| `starbridge-0.6.0` | 发行 tag，指向 `main` 的唯一提交 |
+| `docs/` | `DEPLOY.md` 部署、`OPERATIONS.md` 面板与运维、`UPSTREAM_SYNC.md` 跟进上游、`VERIFICATION.md` 逐条证据、`PROVIDER_MATRIX.md` 旁路与渠道矩阵 |
+
+发布方式：`./scripts/publish-snapshot.sh`（把 `dev` 的树压成一个快照提交追加到 `main`）。
+
+## 与上游的关系（照实说）
+
+- 代码主体来自 **New API**（`github.com/QuantumNous/new-api`，AGPL-3.0）；`LICENSE` / `NOTICE` /
+  `THIRD-PARTY-LICENSES.md` 原样保留，上游身份未改名。
+- 我们的增量是**薄补丁层**：运行时 30 个文件 `+889/−38`，其余是测试、脚本与文档。
+- Kiro / Antigravity / Codex / Grok 等账号类上游**不并进本仓**，由独立旁路容器（AIClient2API、
+  CLIProxyAPI、Sub2API、Kiro-Go）经兼容渠道接入，各自的许可证与证据见 `docs/PROVIDER_MATRIX.md`。
+- **未验证**：真实 Kiro/Antigravity 账号、真实国内厂商 Key 与真实出图（没有凭据），
+  以及公网 TLS 反代与多机部署。文档与 Release 都按这个口径写。
+
+---
+
+### 以下为上游 New API 的原始 README（未改动）
+
 <div align="center">
 
 ![new-api](/web/public/logo.png)
