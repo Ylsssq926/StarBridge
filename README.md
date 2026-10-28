@@ -14,8 +14,9 @@
 - **账号侧**：Kiro / Antigravity / Codex / Claude / Copilot / Grok 等订阅账号，由旁路容器
   （AIClient2API / CLIProxyAPI / Sub2API / Kiro-Go）转成标准渠道，网关统一鉴权与计费。
 - **官方 API 侧**：国内主流厂商与海外官方接口直接接，模型名、分组、倍率统一管理。
-- **花钱侧**：每条渠道每天两条预算——**可计费 token** 与 **可计费请求数**，超额直接 `429`，
-  按本地零点清零。生图、按次计费这类不回报 token 的上游，靠请求预算才拦得住。
+- **花钱侧**：**渠道、用户、分组**三层各两条日预算——可计费 token 与可计费请求数，超额直接 `429`
+  （错误码分别是 `channel:` / `user:` / `group:` 前缀），按本地零点清零。生图、按次计费等不回报
+  token 的上游，靠请求预算才拦得住；用户/分组预算用于团队治理。
 - **看得见**：渠道抽屉里显示当日用量；只读接口 `GET /api/channel/daily_usage[/:id]`，
   含"被跳过"计数（单位是选路尝试，同时返回 `retry_times`）。
 - **跟得上上游**：上游每 4~5 天一个 release；`./scripts/upstream-sync.sh drill <ref>` 一条命令
@@ -30,7 +31,7 @@ docker compose -f docker-compose.poc.yml up -d
 ```
 
 完整步骤（含"服务器上没有 Go/Bun 时怎么搬镜像"、反代与 TLS、升级回滚）见 **`docs/DEPLOY.md`**。
-镜像：`new-api-daily-limit:{0.6.0,local}`、`starbridge-gateway:{0.6.0,local}`。
+镜像：`new-api-daily-limit:{0.7.0,local}`、`starbridge-gateway:{0.7.0,local}`。
 
 ## 仓库怎么组织
 
@@ -38,7 +39,7 @@ docker compose -f docker-compose.poc.yml up -d
 |---|---|
 | `main`（默认分支） | **发布快照**：单个提交，只放能直接部署的成品，没有开发历史 |
 | 本地 `dev`（不公开） | 开发线，保留完整上游祖先链；`drill`/`export-series` 依赖它 |
-| `starbridge-0.6.0` | 发行 tag，指向 `main` 的唯一提交 |
+| `starbridge-0.7.0` | 最新发行 tag，指向 `main` 的唯一提交 |
 | `docs/` | `DEPLOY.md` 部署、`OPERATIONS.md` 面板与运维、`UPSTREAM_SYNC.md` 跟进上游、`VERIFICATION.md` 逐条证据、`PROVIDER_MATRIX.md` 旁路与渠道矩阵 |
 
 发布：`./scripts/publish-snapshot.sh`（把 `dev` 的树压成快照追加到 `main`）。
