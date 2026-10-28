@@ -1,4 +1,4 @@
-# 星桥 StarBridge · New API 国内模型网关（成品说明 v0.6.0 · 上游基线 v1.0.0-rc.47）
+# 星桥 StarBridge · New API 国内模型网关（成品说明 v0.7.0 · 上游基线 v1.0.0-rc.47）
 
 ## 名称与来源
 
@@ -48,7 +48,19 @@
 | `patches/series/` | **主机制**：由分支提交生成的 patch series（`git am -3` 重放） |
 | `patches/legacy/` | pre-commit 基线的手工 file patch，仅供 `USE_SERIES=0` 回退与历史对照 |
 
-已构建镜像（按上游 `v1.0.0-rc.47` 源码，2026-10-26 实测）：`new-api-daily-limit:local` / `:0.6.0`，别名 `starbridge-gateway:local` / `:0.6.0`（各 312MB，含 `LICENSE`、`NOTICE`、`THIRD-PARTY-LICENSES.md`；容器 `/api/status` 自报 `version: 0.6.0`）。上一代 `:0.5.0` 是按 rc.46 源码打的，仍在本地保留。版本 tag 不可变：内容变化必须升 `PRODUCT_VERSION`（0.3.0 新增日预算只读接口，0.6.0 换上游基线到 rc.47）。
+已构建镜像（按上游 `v1.0.0-rc.47` 源码，2026-10-28 实测）：`new-api-daily-limit:local` / `:0.7.0`，别名 `starbridge-gateway:local` / `:0.6.0`（各 312MB，含 `LICENSE`、`NOTICE`、`THIRD-PARTY-LICENSES.md`；容器 `/api/status` 自报 `version: 0.6.0`）。上一代 `:0.5.0` 是按 rc.46 源码打的，仍在本地保留。版本 tag 不可变：内容变化必须升 `PRODUCT_VERSION`（0.3.0 新增日预算只读接口，0.6.0 换上游基线到 rc.47）。
+
+## 每日预算的三层（0.7.0 起）
+
+| 层级 | 设在哪 | 拦什么 | 错误码 |
+|---|---|---|---|
+| 渠道（上游） | 渠道抽屉「其它设置」，或 `import-channels.mjs` 的 `setting` | 单个上游今天还能不能继续接活 | `channel:daily_token_limit_exceeded` / `channel:daily_request_limit_exceeded` |
+| 用户 | 用户列表 → 行菜单「每日预算」 | 某个人今天还能不能继续用 | `user:*` 两个 |
+| 分组 | 用户页顶部「分组每日预算」 | 某个团队/套餐今天的总量 | `group:*` 两个 |
+
+三者独立生效，先到先拦（用户 → 分组 → 渠道，token 先于请求数），0 = 不限，按本地零点清零。
+面板里的"今日已用"就是拦截读的那组计数器；只读接口 `/api/user/:id/daily_budget`、
+`/api/group/daily_budget` 返回同一份数字。
 
 ## 快速启动
 
@@ -133,7 +145,7 @@ docker compose -f docker-compose.poc.yml up -d
 
 ## 迭代规划
 
-详见 [docs/ITERATION_PLAN.md](docs/ITERATION_PLAN.md)。当前 v0.6.0（上游基线 `v1.0.0-rc.47`）已完成：
+详见 [docs/ITERATION_PLAN.md](docs/ITERATION_PLAN.md)。当前 v0.7.0（上游基线 `v1.0.0-rc.47`）已完成：
 
 - 上游基线重建
 - 日限额后端 + 前端 + 测试（Token 预算与请求数预算两个维度，含生图/按次计费任务）

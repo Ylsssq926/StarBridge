@@ -585,3 +585,21 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 处理：`product-gates.yml` 里给 `sync-integrity` 加 `if: github.ref_name != 'main'`——**重放正确性由 `dev` 与每周 drill 保证，
 `main` 上只由 backend + frontend 证明"这棵树能构建、测试能过"**。实测：`main` 上 backend/frontend 两个 job 是通过的。
 这条属于"不许用错模型去验错的对象的典型"：门禁本身没错，错在把它指向了一个不满足前提的分支。
+
+## 29. 用户级与分组级日预算（0.7.0，2026-10-28）
+
+需求是"把每日预算从渠道扩到人/团队"。这一节记录设计边界、端到端证据，以及过程中被测试抓出来的问题。
+
+| 事项 | 结果 |
+|---|---|
+| 数据存哪（不改表结构） | 用户预算写进既有的 `users.setting` JSON（`daily_token_limit` / `daily_request_limit`），写入是"读 JSON → 改两个字段 → 写回"，不会覆盖同一列里的通知/webhook 偏好；分组预算写进 options 的 `GroupDailyBudget`（JSON map），按原始字符串缓存，改完立即生效 |
+| 计数 | 把渠道日计数器泛化成"字符串主体"，渠道键仍然是 `channel_daily_tokens:<id>:<date>`（输出未变），用户是 `<userID>`、分组是 `<group>`；Redis + 进程内回退、本地零点过期、"Redis 写失败仍本地计数"的行为全部继承 |
+| 拦截点 | `middleware.Distribute()` 里、选路之前；顺序固定：用户 → 分组、token → 请求数。429 + 四个错误码 `user:daily_token_limit_exceeded` / `user:daily_request_limit_exceeded` / `group:*`，i18n 三语各 4 条 |
+| 累加点 | 与渠道计数同一时刻：文本 relay 两处、`text_quota`、任务提交、任务轮询、Midjourney；请求预算只在"计一次请求"的地方 +1，异步任务不重复计 |
+| 管理接口 | `GET/PUT /api/user/:id/daily_budget`、`GET/PUT /api/group/daily_budget`（都需 AdminAuth）。四个路由都补进 `access_token_routes.go` 的 `user:read`/`user:write` 声明——**router 里"每个面板路由都必须有归类"的测试当场抓到了这次遗漏**，否则会静默少一条规则 |
+| 端到端（真实栈 + mock 上游，0.7.0 镜像） | `verify-daily-limit` 扩到 **20/20**：用户预算先 200 再 429（`user:daily_request_limit_exceeded`）、清零恢复 200；分组预算同理（`group:...`）；最后核对 `/api/user/:id/daily_budget` 报的用量与拦截读的是同一组计数器（`requests_used` 从 19 涨到 23） |
+| 两次红灯都是 harness 自己的问题 | ① 分组列表接口只返回"已配置"的分组，未配置时读到 0，把限额设成 1 → 第一次请求就 429；修法：先设成不限再读基线。② 结算在响应之后落盘，读计数器前要等 2 秒。两条都写进用例注释，避免下次再犯 |
+| 面板（浏览器实测） | 用户列表 → 行菜单 →「每日预算」：弹窗显示"今日已用 Token: 194 · 今日已用请求数: 23"（与 API 一致）；改 5000/7 保存 → toast「已保存」→ 重开读回 5000/7；改回 0/0 → API 复核 `limits=0/0, used=194/23`。顶部「分组每日预算」列出已配置分组与用量 |
+| 一处环境限制（照实写） | 本会话的内置浏览器 `visibilityState=hidden`，退出动画不会完成，所以"保存后弹窗是否消失"只能断言它进入 `data-closed` 状态（应用确实关闭了），无法观察 DOM 卸载；有可见窗口时正常消失 |
+| 质量门 | `go build ./...`、`common` 日限额用例、`model`/`service` 两套回归、`router` 全套测试、`tsgo -b`（1,409 文件）、oxlint 对新改 5 个文件 0/0 —— 全绿 |
+| 这一段不证明的事 | 只验证了"按请求数"的用户/分组预算；"按 token"走同一条代码路径（同一组计数函数、同一处拦截）但没有单独的端到端用例；没有验证多实例下无 Redis 的降级（沿用渠道预算的既有结论：不一致但单机仍生效）；真实账号/真实厂商 Key 仍未验证 |
