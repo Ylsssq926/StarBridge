@@ -1,15 +1,16 @@
 package common
 
 import (
+	"strconv"
 	"testing"
 	"time"
 )
 
-func clearChannelDailyFallbackForTest(metric channelDailyMetric, channelID int) {
-	key := channelDailyFallbackKey(metric, channelID, time.Now())
-	channelDailyFallbackMu.Lock()
-	delete(channelDailyFallbackUsage, key)
-	channelDailyFallbackMu.Unlock()
+func clearChannelDailyFallbackForTest(metric dailyMetric, channelID int) {
+	key := dailyFallbackKey(metric, strconv.Itoa(channelID), time.Now())
+	dailyFallbackMu.Lock()
+	delete(dailyFallbackUsage, key)
+	dailyFallbackMu.Unlock()
 }
 
 // withoutRedis forces the in-process fallback path, which is also the only path
@@ -118,5 +119,107 @@ func TestChannelDailyMetricsAreIndependent(t *testing.T) {
 	}
 	if !IsChannelDailyRequestUsageAvailable(channelID, 2) {
 		t.Fatal("request budget must be unaffected by token usage")
+	}
+}
+
+func clearDailyFallbackSubject(t *testing.T, metric dailyMetric, subject string) {
+	t.Helper()
+	key := dailyFallbackKey(metric, subject, time.Now())
+	dailyFallbackMu.Lock()
+	delete(dailyFallbackUsage, key)
+	dailyFallbackMu.Unlock()
+	t.Cleanup(func() {
+		dailyFallbackMu.Lock()
+		delete(dailyFallbackUsage, key)
+		dailyFallbackMu.Unlock()
+	})
+}
+
+// A user budget uses the same counter machinery as a channel budget; the only
+// difference is that the subject is a user id instead of a channel id.
+func TestUserDailyBudgetCounters(t *testing.T) {
+	withoutRedis(t)
+
+	const userID = 880001
+	clearDailyFallbackSubject(t, userDailyTokenMetric, userDailySubject(userID))
+	clearDailyFallbackSubject(t, userDailyRequestMetric, userDailySubject(userID))
+
+	if ok, _ := IsUserDailyBudgetAvailable(userID, 0, 0); !ok {
+		t.Fatal("zero budgets must mean unlimited")
+	}
+	if err := IncreaseUserDailyTokenUsage(userID, 40); err != nil {
+		t.Fatalf("increase tokens: %v", err)
+	}
+	if err := IncreaseUserDailyRequestUsage(userID); err != nil {
+		t.Fatalf("increase requests: %v", err)
+	}
+	if got := GetUserDailyTokenUsage(userID); got != 40 {
+		t.Fatalf("token usage = %d, want 40", got)
+	}
+	if got := GetUserDailyRequestUsage(userID); got != 1 {
+		t.Fatalf("request usage = %d, want 1", got)
+	}
+	if ok, metric := IsUserDailyBudgetAvailable(userID, 40, 10); ok || metric != "token" {
+		t.Fatalf("token budget at limit: ok=%v metric=%q, want false/token", ok, metric)
+	}
+	if ok, metric := IsUserDailyBudgetAvailable(userID, 100, 1); ok || metric != "request" {
+		t.Fatalf("request budget at limit: ok=%v metric=%q, want false/request", ok, metric)
+	}
+	if ok, _ := IsUserDailyBudgetAvailable(userID, 100, 2); !ok {
+		t.Fatal("budgets above usage must be available")
+	}
+}
+
+// Group budgets share the counters too; the subject is the group name, so this
+// also proves non-numeric subjects work end to end.
+func TestGroupDailyBudgetCounters(t *testing.T) {
+	withoutRedis(t)
+
+	const group = "verify-group"
+	clearDailyFallbackSubject(t, groupDailyTokenMetric, group)
+	clearDailyFallbackSubject(t, groupDailyRequestMetric, group)
+
+	if err := IncreaseGroupDailyTokenUsage(group, 12); err != nil {
+		t.Fatalf("increase group tokens: %v", err)
+	}
+	if err := IncreaseGroupDailyRequestUsage(group); err != nil {
+		t.Fatalf("increase group requests: %v", err)
+	}
+	if got := GetGroupDailyTokenUsage(group); got != 12 {
+		t.Fatalf("group token usage = %d, want 12", got)
+	}
+	if ok, metric := IsGroupDailyBudgetAvailable(group, 12, 0); ok || metric != "token" {
+		t.Fatalf("group token budget at limit: ok=%v metric=%q", ok, metric)
+	}
+	if ok, _ := IsGroupDailyBudgetAvailable("another-group", 1, 1); !ok {
+		t.Fatal("an untouched group must be available")
+	}
+}
+
+func TestGroupDailyBudgetOptionParsing(t *testing.T) {
+	oldMap := OptionMap
+	t.Cleanup(func() { OptionMap = oldMap })
+
+	OptionMap = map[string]string{GroupDailyBudgetOptionKey: `{"vip":{"token":100,"request":5},"empty":{}}`}
+	if got := GetGroupDailyBudget("vip"); got.Token != 100 || got.Request != 5 {
+		t.Fatalf("vip budget = %+v, want {100 5}", got)
+	}
+	if got := GetGroupDailyBudget("empty"); got.Token != 0 || got.Request != 0 {
+		t.Fatalf("empty budget = %+v, want zero", got)
+	}
+	if got := GetGroupDailyBudget("unknown"); got.Token != 0 || got.Request != 0 {
+		t.Fatalf("unknown group = %+v, want zero (unlimited)", got)
+	}
+
+	// A malformed option must degrade to "unlimited", never to a random limit.
+	OptionMap = map[string]string{GroupDailyBudgetOptionKey: `{not json`}
+	if got := GetGroupDailyBudget("vip"); got.Token != 0 || got.Request != 0 {
+		t.Fatalf("malformed option = %+v, want zero", got)
+	}
+
+	// The cache is keyed by the raw option string, so an update is picked up.
+	OptionMap = map[string]string{GroupDailyBudgetOptionKey: `{"vip":{"token":7}}`}
+	if got := GetGroupDailyBudget("vip"); got.Token != 7 {
+		t.Fatalf("after update vip budget = %+v, want token 7", got)
 	}
 }

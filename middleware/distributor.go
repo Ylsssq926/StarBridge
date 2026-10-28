@@ -51,6 +51,17 @@ func Distribute() func(c *gin.Context) {
 			abortWithOpenAiMessage(c, invalidRequestStatus(err), i18n.T(c, i18n.MsgDistributorInvalidRequest, map[string]any{"Error": err.Error()}))
 			return
 		}
+		// Per-user and per-group daily budgets are checked before channel
+		// selection: an exhausted budget means "this caller is done for today",
+		// so no candidate channel should be picked or billed for the attempt.
+		requestUserID := common.GetContextKeyInt(c, constant.ContextKeyUserId)
+		requestGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
+		if exceeded := service.CheckDailyBudgets(requestUserID, requestGroup); exceeded != nil {
+			abortWithOpenAiMessage(c, exceeded.StatusCode(),
+				i18n.T(c, exceeded.MessageID(), map[string]any{"User": requestUserID, "Group": requestGroup}),
+				exceeded.Code())
+			return
+		}
 		_, pinned, _ := constraints.ResolvedPin()
 		if !pinned {
 			// Select a channel for the user

@@ -809,6 +809,8 @@ func settleTaskBillingOnComplete(ctx context.Context, adaptor TaskPollingAdaptor
 		if err := IncreaseChannelDailyTokenUsage(task.ChannelId, int64(tokens)); err != nil {
 			logger.LogError(ctx, common.LogText("channel daily token usage not recorded: %s", err.Error()))
 		}
+		IncreaseUserGroupDailyUsage(task.UserId, task.Group, int64(tokens), false)
+
 		return RecalculateTaskQuotaByTokens(ctx, task, tokens)
 	}
 	return false
