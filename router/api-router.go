@@ -166,6 +166,8 @@ func SetApiRouter(router *gin.Engine) {
 				adminRoute.PUT("/", controller.UpdateUser)
 				adminRoute.DELETE("/:id", controller.DeleteUser)
 				adminRoute.DELETE("/:id/reset_passkey", controller.AdminResetPasskey)
+				adminRoute.GET("/:id/daily_budget", controller.GetUserDailyBudget)
+				adminRoute.PUT("/:id/daily_budget", controller.UpdateUserDailyBudget)
 
 				// Admin 2FA routes
 				adminRoute.GET("/2fa/stats", controller.Admin2FAStats)
@@ -374,6 +376,8 @@ func SetApiRouter(router *gin.Engine) {
 		groupRoute.Use(middleware.AdminAuth())
 		{
 			groupRoute.GET("/", controller.GetGroups)
+			groupRoute.GET("/daily_budget", controller.GetGroupDailyBudgets)
+			groupRoute.PUT("/daily_budget", controller.UpdateGroupDailyBudget)
 		}
 
 		prefillGroupRoute := apiRouter.Group("/prefill_group")
