@@ -8,6 +8,7 @@ const IMAGE_CHANNEL_NAME = 'verify-request-limit-image';
 const REQUEST_CHANNEL_NAME = 'verify-request-limit-text';
 const UG_CHANNEL_NAME = 'verify-user-group-budget';
 const MK_CHANNEL_NAME = 'verify-multi-key-budget';
+const MK_AUTO_NAME = 'verify-multi-key-auto';
 const IMAGE_MODEL = 'verify-image-model';
 const REQUEST_MODEL = 'verify-request-model';
 const TOKEN_NAME = 'verify-daily-limit';
@@ -412,6 +413,98 @@ async function main() {
     record('multi-key channel created', false, JSON.stringify(multiKeyCreate.json).slice(0, 120));
   }
 
+  // Case 11: a revoked key is taken out of the pool automatically; the healthy
+  // key keeps serving and the usage endpoint shows the auto-disable with a reason.
+  for (const stray of await listChannels()) {
+    if (stray.name === MK_CHANNEL_NAME) {
+      await api(`/api/channel/${stray.id}`, { method: 'DELETE' });
+    }
+  }
+  // Automatic channel/key disabling is opt-in upstream; turn it on for this case
+  // and put it back afterwards so the rest of the stack behaves as before.
+  await api('/api/option/', { method: 'PUT', body: { key: 'AutomaticDisableChannelEnabled', value: 'true' } });
+  const autoCreate = await api('/api/channel/', {
+    method: 'POST',
+    body: {
+      mode: 'multi_to_single',
+      multi_key_mode: 'polling',
+      channel: {
+        name: MK_AUTO_NAME,
+        type: 1,
+        base_url: 'http://host.docker.internal:3999',
+        key: 'mock-good-key\nmock-bad-key',
+        models: REQUEST_MODEL,
+        group: 'default',
+        priority: 0,
+        weight: 0,
+        status: 1,
+        auto_ban: 1,
+      },
+    },
+  });
+  if (autoCreate.json.success) {
+    await waitCache();
+    const autoList = await api(`/api/channel/search?keyword=${encodeURIComponent(MK_AUTO_NAME)}`);
+    const autoItems = Array.isArray(autoList.json.data) ? autoList.json.data : autoList.json.data?.items || [];
+    const autoChannel = autoItems.find((c) => c?.name === MK_AUTO_NAME);
+    if (autoChannel) {
+      const good = await relayChat(apiKey, REQUEST_MODEL); // key 0
+      const bad = await relayChat(apiKey, REQUEST_MODEL); // key 1 -> 401 from the mock
+      // Auto-disable is persisted asynchronously after the response.
+      await new Promise((r) => setTimeout(r, 2500));
+      const autoUsage = await api(`/api/channel/daily_usage/${autoChannel.id}`);
+      const autoKeys = autoUsage.json?.data?.keys || [];
+      const badKey = autoKeys.find((row) => row.index === 1);
+      const goodKey = autoKeys.find((row) => row.index === 0);
+      record(
+        'multi-key: a revoked key is auto-disabled with a reason',
+        bad.status === 401 &&
+          badKey?.status === 3 &&
+          typeof badKey?.disabled_reason === 'string' &&
+          badKey.disabled_reason.length > 0 &&
+          goodKey?.status === 1,
+        `good=${good.status} bad=${bad.status} key1Status=${badKey?.status} reason=${String(badKey?.disabled_reason || '').slice(0, 40)}`
+      );
+      const afterDisable = await relayChat(apiKey, REQUEST_MODEL);
+      record('multi-key: the healthy key keeps serving after the bad one is removed', afterDisable.status === 200, `status=${afterDisable.status}`);
+      await api('/api/option/', { method: 'PUT', body: { key: 'AutomaticDisableChannelEnabled', value: 'false' } });
+    } else {
+      record('auto-disable channel visible after create', false, 'not found');
+    }
+  } else {
+    record('auto-disable channel created', false, JSON.stringify(autoCreate.json).slice(0, 120));
+  }
+
+  // Case 12: cooldown recovery. With a one-minute cooldown, the key disabled in
+  // case 11 must come back after it elapses — recovery happens lazily on the next
+  // key selection, so one request after the wait is enough to observe it.
+  // This is the slowest case by design (~70s); it is the only proof that a
+  // transient failure does not permanently remove a key.
+  await api('/api/option/', { method: 'PUT', body: { key: 'MultiKeyAutoRecoverMinutes', value: '1' } });
+  const recoverList = await api(`/api/channel/search?keyword=${encodeURIComponent(MK_AUTO_NAME)}`);
+  const recoverItems = Array.isArray(recoverList.json.data) ? recoverList.json.data : recoverList.json.data?.items || [];
+  const recoverChannel = recoverItems.find((c) => c?.name === MK_AUTO_NAME);
+  if (recoverChannel) {
+    await new Promise((r) => setTimeout(r, 65000));
+    const probe = await relayChat(apiKey, REQUEST_MODEL);
+    await new Promise((r) => setTimeout(r, 1500));
+    const recovered = await api(`/api/channel/daily_usage/${recoverChannel.id}`);
+    const recoveredKeys = recovered.json?.data?.keys || [];
+    const backKey = recoveredKeys.find((row) => row.index === 1);
+    // The probe recovers the key and then succeeds: the mock stops rejecting the
+    // "revoked" key after two attempts, so a 200 here proves both recovery and a
+    // usable key rather than a second failure.
+    record(
+      'multi-key: an auto-disabled key returns after the cooldown',
+      probe.status === 200 && backKey?.status === 1,
+      `probe=${probe.status} key1Status=${backKey?.status}`
+    );
+    await api(`/api/channel/${recoverChannel.id}`, { method: 'DELETE' });
+  } else {
+    record('cooldown: channel still present for recovery', false, 'not found');
+  }
+  await api('/api/option/', { method: 'PUT', body: { key: 'MultiKeyAutoRecoverMinutes', value: '30' } });
+
   const cleanup = await api(`/api/channel/${channel.id}`, { method: 'DELETE' });
   record('cleanup channel deleted', cleanup.json.success === true, JSON.stringify(cleanup.json).slice(0, 80));
   // Harness cleanup convention: find the token by keyword (GET /api/token/ is
@@ -428,7 +521,7 @@ async function main() {
   record('token cleaned up', afterRows.filter((t) => t?.name === TOKEN_NAME).length === 0, `left=${afterRows.length}`);
 
   for (const stray of await listChannels()) {
-    if (['price-probe', CHANNEL_NAME, IMAGE_CHANNEL_NAME, REQUEST_CHANNEL_NAME, UG_CHANNEL_NAME, MK_CHANNEL_NAME].includes(stray.name)) {
+    if (['price-probe', CHANNEL_NAME, IMAGE_CHANNEL_NAME, REQUEST_CHANNEL_NAME, UG_CHANNEL_NAME, MK_CHANNEL_NAME, MK_AUTO_NAME].includes(stray.name)) {
       await api(`/api/channel/${stray.id}`, { method: 'DELETE' });
     }
   }

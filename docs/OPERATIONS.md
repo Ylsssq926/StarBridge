@@ -148,7 +148,9 @@ curl http://<host>:3800/v1/chat/completions \
 | 多 key 渠道里的每把 key | 渠道抽屉 →「其它设置」→ 每日预算面板的「密钥」区（只读用量） | 每把 key 的今日 Token/请求数、限额与禁用原因 |
 
 三处都是 0 = 不限；保存立刻生效，不需要重启或等缓存。单把 key 的限额目前写在渠道 setting 的
-`key_daily_token_limits` / `key_daily_request_limits` 里（按 key 索引，JSON），面板负责显示。被拦时的响应是 429，
+`key_daily_token_limits` / `key_daily_request_limits` 里（按 key 索引，JSON），面板负责显示。
+被上游判定失效的 key 会被自动停用（沿用上游的自动禁用），冷却后自动恢复：冷却时长由选项
+`MultiKeyAutoRecoverMinutes` 控制（默认 30 分钟，<= 0 表示不自动恢复、等人工处理）。被拦时的响应是 429，
 `error.code` 会带 `channel:` / `user:` / `group:` 前缀，客户端据此区分"上游满了"和"你自己超了"。
 
 ## 8. 验证与运维护栏
