@@ -603,3 +603,21 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 | 一处环境限制（照实写） | 本会话的内置浏览器 `visibilityState=hidden`，退出动画不会完成，所以"保存后弹窗是否消失"只能断言它进入 `data-closed` 状态（应用确实关闭了），无法观察 DOM 卸载；有可见窗口时正常消失 |
 | 质量门 | `go build ./...`、`common` 日限额用例、`model`/`service` 两套回归、`router` 全套测试、`tsgo -b`（1,409 文件）、oxlint 对新改 5 个文件 0/0 —— 全绿 |
 | 这一段不证明的事 | 只验证了"按请求数"的用户/分组预算；"按 token"走同一条代码路径（同一组计数函数、同一处拦截）但没有单独的端到端用例；没有验证多实例下无 Redis 的降级（沿用渠道预算的既有结论：不一致但单机仍生效）；真实账号/真实厂商 Key 仍未验证 |
+
+## 30. 多 key 渠道的每把 key 独立预算（0.8.0，2026-10-28）
+
+"账号池治理"的第一半：把预算下沉到**每一把 key**（一条多 key 渠道背后通常就是一组账号），
+并用同一组计数器把用量显示出来。自动摘除（连续失败禁用 + 冷却恢复）是下一半，尚未做。
+
+| 事项 | 结果 |
+|---|---|
+| 存储 | 渠道 `setting` 新增 `key_daily_token_limits` / `key_daily_request_limits`（按 key 索引的 JSON map，0/缺省 = 不限）；仍然叠加在渠道级预算之上，**未改表结构** |
+| 计数 | 复用"字符串主体"日计数器，主体为 `channelID:keyIndex`；Redis + 进程内回退、本地零点、写失败仍本地计数全部继承 |
+| 选 key | `NextKeyWithinDailyBudget`：跳过已打满的 key（随机模式下最多尝试 2×key 数），整池打满返回 **429 `channel:key_daily_limit_exceeded`**；单 key 渠道行为不变 |
+| 累加 | 三条文本 relay 路径在结算时按 `relayInfo.ChannelMultiKeyIndex` 记到对应 key；异步任务不携带 key 索引，故不计 per-key（已知边界） |
+| 可见性 | `GET /api/channel/daily_usage/:id` 在多 key 渠道返回 `keys[]`（索引、掩码尾号、状态、禁用原因/时间、限额、今日用量）；渠道抽屉的每日预算面板新增「密钥」区。只回掩码尾号，不回密钥本体 |
+| **顺带修掉的上游缺陷** | `Distribute` 调 `SetupContextForSelectedChannel` 时**丢弃了返回的错误**，于是"取不到 key / 池子打满"在客户端表现为 **500 `do_request_failed`**（实测复现）。现在按错误自身状态码与错误码响应：池满 → 429 + `channel:key_daily_limit_exceeded` |
+| 端到端 | harness 扩到 **22/22**：先清掉同模型的其他渠道（否则选路会绕过它，这也是第一次跑红的原因），再打三次 → `200/200/429`，接口返回两把 key 各 1 次、尾号掩码正确 |
+| 浏览器实测 | 渠道抽屉「其它设置」的面板显示「密钥」区：`#0 ***1111`（请求数 `0 / 5`，正是配置的每把 key 限额）与 `#1 ***2222`（无限制） |
+| 质量门 | `go build ./...`、`router`/`common` 测试、`tsgo -b` 1,409 文件、`vitest run src/features/channels` **368/368**、oxlint 改动文件 0/0 |
+| 这一段不证明的事 | 自动摘除/冷却还没做；per-key 预算只覆盖文本 relay（不覆盖任务提交与轮询）；没有 UI 编辑 per-key 限额（只能改渠道 setting JSON）；无 Redis 时多实例计数不一致（沿用渠道预算的既有结论） |

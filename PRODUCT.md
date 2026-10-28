@@ -57,6 +57,7 @@
 | 渠道（上游） | 渠道抽屉「其它设置」，或 `import-channels.mjs` 的 `setting` | 单个上游今天还能不能继续接活 | `channel:daily_token_limit_exceeded` / `channel:daily_request_limit_exceeded` |
 | 用户 | 用户列表 → 行菜单「每日预算」 | 某个人今天还能不能继续用 | `user:*` 两个 |
 | 分组 | 用户页顶部「分组每日预算」 | 某个团队/套餐今天的总量 | `group:*` 两个 |
+| 多 key 渠道里的单把 key | 渠道 `setting.key_daily_token_limits` / `key_daily_request_limits`（JSON，按 key 索引） | 一把 key 打满就跳过它，整池打满才 429 | `channel:key_daily_limit_exceeded` |
 
 三者独立生效，先到先拦（用户 → 分组 → 渠道，token 先于请求数），0 = 不限，按本地零点清零。
 面板里的"今日已用"就是拦截读的那组计数器；只读接口 `/api/user/:id/daily_budget`、
