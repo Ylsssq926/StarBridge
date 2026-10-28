@@ -1,6 +1,7 @@
 const http = require('node:http');
 
 let seq = 0;
+const badKeyHits = new Map();
 
 function usage(model) {
   return { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 };
@@ -19,6 +20,20 @@ const server = http.createServer((req, res) => {
       }
     })();
     const headers = { 'content-type': 'application/json' };
+    // A revoked credential: lets the harness exercise per-key auto-disable
+    // without a real upstream.
+    const auth = String(req.headers.authorization || '');
+    if (auth.includes('bad')) {
+      // A revoked credential that "comes back": fail a limited number of times,
+      // then behave. This lets the harness prove cooldown recovery deterministically
+      // (a permanently-401 key would be disabled again the moment it is recovered).
+      badKeyHits.set(auth, (badKeyHits.get(auth) || 0) + 1);
+      if (badKeyHits.get(auth) <= 1) {
+        res.writeHead(401, headers);
+        res.end(JSON.stringify({ error: { message: 'invalid api key (mock)', type: 'invalid_request_error', code: 'invalid_api_key' } }));
+        return;
+      }
+    }
     if (/\/messages$/.test(req.url)) {
       res.writeHead(200, headers);
       res.end(JSON.stringify({

@@ -38,6 +38,9 @@ func NextKeyWithinDailyBudget(channel *model.Channel) (string, int, *types.NewAP
 	if channel == nil || !channel.ChannelInfo.IsMultiKey {
 		return channel.GetNextEnabledKey()
 	}
+	// A key disabled while the rest of the channel kept serving never reaches the
+	// background task's notice, so give it its cooldown check on the way in.
+	model.RecoverCooledDownKeys(channel.Id)
 	keyCount := len(channel.GetKeys())
 	if keyCount == 0 {
 		return channel.GetNextEnabledKey()
