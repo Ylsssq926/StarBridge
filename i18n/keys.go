@@ -40,6 +40,7 @@ const (
 	MsgDistributorUserDailyRequestLimitExceeded    = "distributor.user_daily_request_limit_exceeded"
 	MsgDistributorGroupDailyTokenLimitExceeded     = "distributor.group_daily_token_limit_exceeded"
 	MsgDistributorGroupDailyRequestLimitExceeded   = "distributor.group_daily_request_limit_exceeded"
+	MsgDistributorChannelKeyDailyLimitExceeded     = "distributor.channel_key_daily_limit_exceeded"
 	MsgDistributorInvalidParseModel                = "distributor.invalid_request_parse_model"
 
 	MsgQuotaUserInsufficient             = "quota.user_insufficient"

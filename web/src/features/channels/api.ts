@@ -234,6 +234,20 @@ export interface ChannelDailyUsage {
   requests_used: number
   reject_selection_attempts_today: number
   retry_times: number
+  /** Present only for multi-key channels: one row per key, same counter the picker reads. */
+  keys?: ChannelKeyDailyUsage[]
+}
+
+export interface ChannelKeyDailyUsage {
+  index: number
+  key_tail: string
+  status: number
+  disabled_reason: string
+  disabled_time: number
+  daily_token_limit: number
+  tokens_used: number
+  daily_request_limit: number
+  requests_used: number
 }
 
 export type GetChannelDailyUsageResponse = {

@@ -5862,6 +5862,7 @@
     "Saved successfully": "保存成功",
     "Saving permission changes requires security verification": "修改权限后保存需要安全验证",
     "Saving...": "正在保存...",
+    "Keys": "密钥",
     "Daily Budget": "每日预算",
     "Daily token limit": "每日 Token 限额",
     "Daily request limit": "每日请求数限额",

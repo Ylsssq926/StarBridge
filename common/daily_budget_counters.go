@@ -176,3 +176,54 @@ func GetAllGroupDailyBudgets() map[string]DailyBudget {
 	maps.Copy(out, groupDailyBudgetCache.byGroup)
 	return out
 }
+
+var (
+	keyDailyTokenMetric = dailyMetric{
+		name:          "key_tokens",
+		keyFmt:        constant.KeyDailyTokenUsageKeyFmt,
+		redisDisabled: "Redis is disabled; per-key daily token usage falls back to in-process memory and is not consistent across multiple instances",
+		failureHint:   "per-key daily limit may not take effect across instances",
+	}
+	keyDailyRequestMetric = dailyMetric{
+		name:          "key_requests",
+		keyFmt:        constant.KeyDailyRequestUsageKeyFmt,
+		redisDisabled: "Redis is disabled; per-key daily request usage falls back to in-process memory and is not consistent across multiple instances",
+		failureHint:   "per-key daily limit may not take effect across instances",
+	}
+)
+
+func keyDailySubject(channelID, keyIndex int) string {
+	if channelID <= 0 || keyIndex < 0 {
+		return ""
+	}
+	return strconv.Itoa(channelID) + ":" + strconv.Itoa(keyIndex)
+}
+
+// GetKeyDailyTokenUsage returns today's billable token usage for one key of a
+// multi-key channel (index is the key's position in the channel key list).
+func GetKeyDailyTokenUsage(channelID, keyIndex int) int64 {
+	return getDailyUsage(keyDailyTokenMetric, keyDailySubject(channelID, keyIndex))
+}
+
+// GetKeyDailyRequestUsage returns today's billable request count for one key.
+func GetKeyDailyRequestUsage(channelID, keyIndex int) int64 {
+	return getDailyUsage(keyDailyRequestMetric, keyDailySubject(channelID, keyIndex))
+}
+
+// IsKeyDailyBudgetAvailable reports whether this key may still serve under the
+// given budgets. A non-positive limit means unlimited.
+func IsKeyDailyBudgetAvailable(channelID, keyIndex int, tokenLimit, requestLimit int64) bool {
+	subject := keyDailySubject(channelID, keyIndex)
+	return isDailyUsageAvailable(keyDailyTokenMetric, subject, tokenLimit) &&
+		isDailyUsageAvailable(keyDailyRequestMetric, subject, requestLimit)
+}
+
+// IncreaseKeyDailyTokenUsage records billable tokens against one key.
+func IncreaseKeyDailyTokenUsage(channelID, keyIndex int, tokens int64) error {
+	return increaseDailyUsage(keyDailyTokenMetric, keyDailySubject(channelID, keyIndex), tokens)
+}
+
+// IncreaseKeyDailyRequestUsage records one billable request against one key.
+func IncreaseKeyDailyRequestUsage(channelID, keyIndex int) error {
+	return increaseDailyUsage(keyDailyRequestMetric, keyDailySubject(channelID, keyIndex), 1)
+}

@@ -242,6 +242,7 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 			logger.LogError(ctx, common.LogText("channel daily request usage not recorded: %s", err.Error()))
 		}
 		IncreaseUserGroupDailyUsage(relayInfo.UserId, relayInfo.UsingGroup, int64(usage.InputTokens+usage.OutputTokens), true)
+		IncreaseKeyDailyUsage(relayInfo, int64(usage.InputTokens+usage.OutputTokens), true)
 	}
 
 	if err := SettleBilling(ctx, relayInfo, quota); err != nil {
@@ -388,6 +389,7 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 			logger.LogError(ctx, common.LogText("channel daily request usage not recorded: %s", err.Error()))
 		}
 		IncreaseUserGroupDailyUsage(relayInfo.UserId, relayInfo.UsingGroup, int64(usage.PromptTokens+usage.CompletionTokens), true)
+		IncreaseKeyDailyUsage(relayInfo, int64(usage.PromptTokens+usage.CompletionTokens), true)
 	}
 
 	if err := SettleBilling(ctx, relayInfo, quota); err != nil {

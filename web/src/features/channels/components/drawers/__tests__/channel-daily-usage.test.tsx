@@ -102,6 +102,47 @@ describe('ChannelDailyUsage', () => {
     expect(requestRow).not.toContain('Unlimited')
   })
 
+  it('lists per-key budgets and usage for a multi-key channel', async () => {
+    mockedFetch.mockResolvedValue(
+      usage({
+        daily_token_limit: 0,
+        daily_request_limit: 0,
+        keys: [
+          {
+            index: 0,
+            key_tail: '***ey-a',
+            status: 1,
+            disabled_reason: '',
+            disabled_time: 0,
+            daily_token_limit: 1000,
+            tokens_used: 40,
+            daily_request_limit: 5,
+            requests_used: 2,
+          },
+          {
+            index: 1,
+            key_tail: '***ey-b',
+            status: 2,
+            disabled_reason: 'auto: invalid key',
+            disabled_time: 1700000000,
+            daily_token_limit: 0,
+            tokens_used: 0,
+            daily_request_limit: 0,
+            requests_used: 0,
+          },
+        ],
+      }) as never
+    )
+    await renderUsage()
+
+    // A key-only budget must keep the panel visible.
+    expect(screen.getByText('Daily budget usage')).toBeInTheDocument()
+    expect(screen.getByText('Keys')).toBeInTheDocument()
+    expect(screen.getByText('#0 ***ey-a')).toBeInTheDocument()
+    expect(screen.getByText('#1 ***ey-b')).toBeInTheDocument()
+    expect(screen.getByText('Disabled: auto: invalid key')).toBeInTheDocument()
+  })
+
   it('renders nothing when the channel has no budget configured', async () => {
     mockedFetch.mockResolvedValue(
       usage({ daily_token_limit: 0, daily_request_limit: 0 }) as never

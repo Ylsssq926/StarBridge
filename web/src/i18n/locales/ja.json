@@ -5862,6 +5862,7 @@
     "Saved successfully": "保存しました",
     "Saving permission changes requires security verification": "権限の変更を保存するにはセキュリティ認証が必要です",
     "Saving...": "保存中...",
+    "Keys": "キー",
     "Daily Budget": "1日の予算",
     "Daily token limit": "1日のトークン上限",
     "Daily request limit": "1日のリクエスト上限",

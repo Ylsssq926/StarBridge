@@ -7,6 +7,7 @@ const CHANNEL_NAME = 'verify-daily-limit';
 const IMAGE_CHANNEL_NAME = 'verify-request-limit-image';
 const REQUEST_CHANNEL_NAME = 'verify-request-limit-text';
 const UG_CHANNEL_NAME = 'verify-user-group-budget';
+const MK_CHANNEL_NAME = 'verify-multi-key-budget';
 const IMAGE_MODEL = 'verify-image-model';
 const REQUEST_MODEL = 'verify-request-model';
 const TOKEN_NAME = 'verify-daily-limit';
@@ -351,6 +352,66 @@ async function main() {
     record('user/group budget channel created', false, 'create returned nothing');
   }
 
+  // Case 10: per-key budgets inside a multi-key channel. Two keys, each allowed
+  // one request: the first two requests must succeed on different keys, the
+  // third must fail with the key-level code (the channel itself has no budget).
+  // Only the multi-key channel may serve this model, otherwise channel selection
+  // may route around it and the per-key budgets never get exercised.
+  for (const stray of await listChannels()) {
+    if ([REQUEST_CHANNEL_NAME, UG_CHANNEL_NAME].includes(stray.name)) {
+      await api(`/api/channel/${stray.id}`, { method: 'DELETE' });
+    }
+  }
+  const multiKeyCreate = await api('/api/channel/', {
+    method: 'POST',
+    body: {
+      mode: 'multi_to_single',
+      multi_key_mode: 'polling',
+      channel: {
+        name: MK_CHANNEL_NAME,
+        type: 1,
+        base_url: 'http://host.docker.internal:3999',
+        key: 'mock-key-a\nmock-key-b',
+        models: REQUEST_MODEL,
+        group: 'default',
+        priority: 0,
+        weight: 0,
+        status: 1,
+        setting: JSON.stringify({ key_daily_request_limits: { '0': 1, '1': 1 } }),
+      },
+    },
+  });
+  if (multiKeyCreate.json.success) {
+    await waitCache();
+    const mkList = await api(`/api/channel/search?keyword=${encodeURIComponent(MK_CHANNEL_NAME)}`);
+    const mkItems = Array.isArray(mkList.json.data) ? mkList.json.data : mkList.json.data?.items || [];
+    const mkChannel = mkItems.find((c) => c?.name === MK_CHANNEL_NAME);
+    if (mkChannel) {
+      await api(`/api/channel/${mkChannel.id}/status`, { method: 'PUT', body: { status: 1 } });
+      const m1 = await relayChat(apiKey, REQUEST_MODEL);
+      const m2 = await relayChat(apiKey, REQUEST_MODEL);
+      await new Promise((r) => setTimeout(r, 2000));
+      const m3 = await relayChat(apiKey, REQUEST_MODEL);
+      record(
+        'multi-key: each key gets its own daily request budget',
+        m1.status === 200 && m2.status === 200 && m3.status === 429 && m3.code === 'channel:key_daily_limit_exceeded',
+        `statuses=${m1.status}/${m2.status}/${m3.status} code=${m3.code || '-'}`
+      );
+      const mkUsage = await api(`/api/channel/daily_usage/${mkChannel.id}`);
+      const keyRows = mkUsage.json?.data?.keys || [];
+      record(
+        'multi-key: usage endpoint reports per-key counters and masked tails',
+        keyRows.length === 2 &&
+          keyRows.every((row) => row.requests_used === 1 && String(row.key_tail).startsWith('***')),
+        JSON.stringify(keyRows.map((row) => ({ i: row.index, tail: row.key_tail, used: row.requests_used })))
+      );
+    } else {
+      record('multi-key channel visible after create', false, 'not found');
+    }
+  } else {
+    record('multi-key channel created', false, JSON.stringify(multiKeyCreate.json).slice(0, 120));
+  }
+
   const cleanup = await api(`/api/channel/${channel.id}`, { method: 'DELETE' });
   record('cleanup channel deleted', cleanup.json.success === true, JSON.stringify(cleanup.json).slice(0, 80));
   // Harness cleanup convention: find the token by keyword (GET /api/token/ is
@@ -367,7 +428,7 @@ async function main() {
   record('token cleaned up', afterRows.filter((t) => t?.name === TOKEN_NAME).length === 0, `left=${afterRows.length}`);
 
   for (const stray of await listChannels()) {
-    if (['price-probe', CHANNEL_NAME, IMAGE_CHANNEL_NAME, REQUEST_CHANNEL_NAME, UG_CHANNEL_NAME].includes(stray.name)) {
+    if (['price-probe', CHANNEL_NAME, IMAGE_CHANNEL_NAME, REQUEST_CHANNEL_NAME, UG_CHANNEL_NAME, MK_CHANNEL_NAME].includes(stray.name)) {
       await api(`/api/channel/${stray.id}`, { method: 'DELETE' });
     }
   }

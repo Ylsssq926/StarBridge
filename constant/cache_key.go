@@ -13,6 +13,8 @@ const (
 	UserDailyRequestUsageKeyFmt    = "user_daily_requests:%s:%s"
 	GroupDailyTokenUsageKeyFmt     = "group_daily_tokens:%s:%s"
 	GroupDailyRequestUsageKeyFmt   = "group_daily_requests:%s:%s"
+	KeyDailyTokenUsageKeyFmt       = "key_daily_tokens:%s:%s"
+	KeyDailyRequestUsageKeyFmt     = "key_daily_requests:%s:%s"
 )
 
 const (

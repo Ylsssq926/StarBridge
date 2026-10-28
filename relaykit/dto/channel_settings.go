@@ -47,6 +47,13 @@ type ChannelSettings struct {
 	// requests report no tokens, so they never move the token counter, but they
 	// do consume the upstream account once each. Zero or negative means unlimited.
 	DailyRequestLimit int64 `json:"daily_request_limit,omitempty"`
+
+	// KeyDailyTokenLimits / KeyDailyRequestLimits cap one key inside a multi-key
+	// channel: key index (as a string, because channel settings are edited as
+	// JSON) -> per-day limit. Missing or zero means unlimited. The channel-wide
+	// budgets above still apply on top of these.
+	KeyDailyTokenLimits   map[string]int64 `json:"key_daily_token_limits,omitempty"`
+	KeyDailyRequestLimits map[string]int64 `json:"key_daily_request_limits,omitempty"`
 }
 
 // BindsTaskPlugin reports whether the channel is bound to the task plugin,
