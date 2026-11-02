@@ -766,3 +766,24 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
   该现象由冒烟脚本的恢复方式引起，不是产品缺陷。
 - 这一段不证明的事：生产冒烟只覆盖"请求/每 key 限额/用量/探测"主链路，没有覆盖 429 冷却、外部状态、
   恢复上限（这些在本地 38 项 harness 中有覆盖）；真实账号与厂商 Key 仍未验证。
+
+## 39. 生产结项验证：重启、安全边界、备份 cron 与受控压测（2026-11-03）
+
+在 0.14.2 的生产实例（香港 `43.132.228.195`，2 vCPU / 1.9 GiB）上做最后一轮验证。所有测试都清理了
+临时渠道/token/日志；`channels=0 / 在线 token=0 / ModelPrice={}` 已复核。
+
+| 项目 | 结果 |
+|---|---|
+| Docker 守护进程重启 | `systemctl restart docker` 后 4 个容器全部自动恢复；约 33 秒后全部 healthy（健康检查间隔 30 秒，含检测延迟）。重启前建的临时渠道在 Postgres 中仍在，登录成功，版本 0.14.2 |
+| new-api 容器重启 | `docker restart new-api-poc` 后约 32 秒 healthy（同样受 30 秒健康检查间隔影响）；数据与策略保持，临时渠道可读、可删 |
+| 初始化重入 | 已初始化后再次 `POST /api/setup` 返回 `success=false`（`The system is already initialized`）；管理员登录仍然正常 |
+| 未认证访问 | `/api/user/self`、`/api/channel/` 未带凭据均返回 401 |
+| 端口暴露 | 仅 `127.0.0.1:3800`（网关）与 `127.0.0.1:3100`（旁路 UI）；无 2375/2376，Postgres/Redis 端口未发布到宿主 |
+| 文件权限 | `.env`、管理员凭据文件 600；`backups/` 700；目录下世界可读的只有 compose、env 示例和 nginx 模板，无密钥 |
+| 备份 cron | 手工按 cron 的完整命令执行成功（pg_dump + 旁路配置 tar）；构造两个 20 天前的假备份后执行保留策略，两个都被删除，真实备份保留 |
+| 受控压测 | compose 网络内临时 mock 上游，单渠道单 key，**200 请求 / 并发 20**：全部 200，耗时 1.04s，约 **192 rps**，p50 **85ms**，p95 **219ms**，max 440ms；`requests_used=201`（含 1 次预热）。压测后 new-api 62MiB / Postgres 83MiB / 旁路 50MiB / Redis 4MiB，系统可用约 1.0GiB |
+| 收尾 | 临时容器、渠道、token、`load-model`/`smoke-model` 日志、`ModelPrice` 条目全部清理；nginx 配置哈希未变，PM2 仍是 auth/writing-pro/resume/course 四个服务 |
+| 这一段不证明的事 | 压测的“上游”是本地 mock，数字只代表网关开销，不代表真实上游延迟；没有做长时间 soak/内存泄漏观察；没有真机重启（只重启了 Docker 与容器）；健康检查间隔 30 秒使“healthy 时间”偏保守；真实账号/厂商 Key 仍未接入 |
+
+部署侧新增：`docker-compose.server.yml` 给 new-api 加了 `host.docker.internal:host-gateway`，
+便于以后渠道访问宿主上的本地服务；该改动已重建 new-api 验证 healthy。
