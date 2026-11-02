@@ -739,3 +739,20 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 - 单表测试 `TestExternalKeyStateBlocks` 覆盖：无状态、normal、quota 未到期/已过期、suspended 永久、
   invalid、未知值、其它 key 的状态不影响本 key。
 - 端到端：最终镜像连跑两次 **38/38**（比 0.14.0 多一条"接口拒绝未知状态"的检查；正常路径行为不变）。
+
+## 38. 0.14.2 构建修复与服务器原地升级（2026-11-03）
+
+0.14.1 在服务器部署时踩到：从 Windows `scp` 上传的二进制以 `0644` 落盘，容器启动报
+`exec: "/new-api": permission denied`。当时是手工 `chmod +x` 后构建，Dockerfile 本身没修。
+
+- 修复：`Dockerfile.product` 在 `COPY` 后 `RUN chmod +x /new-api`；0.14.2 只含这一处构建修复与版本号，
+  运行时行为与 0.14.1 相同。
+- 服务器升级实测（香港 `43.132.228.195`）：
+  1. 重新上传 0.14.2 二进制（**故意保持 0644**），用 0.14.2 的 Dockerfile 构建镜像；
+  2. `.env` 只改 `NEW_API_IMAGE`，`docker compose up -d new-api` 原地重建；
+  3. `POST /api/status` 自报 `version: 0.14.2`，容器 healthy；
+  4. `users` 行数仍为 1，`AutomaticDisableChannelEnabled=true`、`KeyRateLimitCooldownSeconds=60`
+     等策略仍在；Postgres/Redis/AIClient2API 均未重建（uptime 保持）。
+- 发布：`starbridge-0.14.2` tag/Release；快照 `main` 指向 `98902eb`。
+- 这一段不证明的事：没有在服务器上跑完整的 37/38 项 harness（它会修改全局选项，不适合生产实例）；
+  生产兼容性只验证到"升级后数据/策略/登录/健康"这一层。
