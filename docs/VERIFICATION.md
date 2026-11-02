@@ -754,5 +754,15 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
   4. `users` 行数仍为 1，`AutomaticDisableChannelEnabled=true`、`KeyRateLimitCooldownSeconds=60`
      等策略仍在；Postgres/Redis/AIClient2API 均未重建（uptime 保持）。
 - 发布：`starbridge-0.14.2` tag/Release；快照 `main` 指向 `98902eb`。
-- 这一段不证明的事：没有在服务器上跑完整的 37/38 项 harness（它会修改全局选项，不适合生产实例）；
-  生产兼容性只验证到"升级后数据/策略/登录/健康"这一层。
+- **生产冒烟（2026-11-03）**：为避免改动全局选项，没有在生产实例上跑完整 harness，改为在 compose 网络里
+  起一个临时 mock 上游（`node:24-alpine`，跑 `scripts/mock-upstream.cjs`），用临时渠道与临时 token 验证：
+  1. 通过面板接口给两把 key 各设 2 次日请求上限；
+  2. 连续 5 次请求 → `200/200/200/200/429`，第 5 次错误码 `channel:key_daily_limit_exceeded`
+     （前两次粘在 key0，后两次粘在 key1，两把都打满才拒绝）；
+  3. 用量接口两把 key 各 `requests_used=2`；
+  4. 单 key 探测返回成功且耗时 > 0；
+  5. 删除临时渠道/token、删除 `smoke-model` 日志、停掉 mock 容器。
+  结果 **5/5**。清理时发现脚本用空字符串恢复 `ModelPrice` 不会清掉条目，改为写 `{}` 后复核为空；
+  该现象由冒烟脚本的恢复方式引起，不是产品缺陷。
+- 这一段不证明的事：生产冒烟只覆盖"请求/每 key 限额/用量/探测"主链路，没有覆盖 429 冷却、外部状态、
+  恢复上限（这些在本地 38 项 harness 中有覆盖）；真实账号与厂商 Key 仍未验证。
