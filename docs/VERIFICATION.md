@@ -804,3 +804,4 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 | 端到端 | 本地栈 harness 连跑两次 **38/38**（上游合并后行为未回归） |
 | 版本 | 0.15.0（基线升级按规则进位）；README/PRODUCT/DEPLOY/OPERATIONS 同步 |
 | 这一段不证明的事 | 没有跑 `go test ./...` 全量（只跑定向）；上游带来的 Gemini Omni/任务插件新功能没有真实账号/Key 实测；生产服务器升级与冒烟在发布后单独做 |
+| 生产升级与冒烟 | 服务器已原地升级到 0.15.0（只重建 new-api，PG/Redis/旁路未动），数据/策略/登录保持；临时 mock 渠道冒烟 **5/5**（2+2 限额、4×200 后 429、用量 2/2、探测成功），清理后 `channels=0 / tokens=0 / ModelPrice={}` |
