@@ -787,3 +787,20 @@ GitGuardian 发来说 `Ylsssq926/StarBridge` 泄露了一个 "Generic Password"�
 
 部署侧新增：`docker-compose.server.yml` 给 new-api 加了 `host.docker.internal:host-gateway`，
 便于以后渠道访问宿主上的本地服务；该改动已重建 new-api 验证 healthy。
+
+## 40. 跟进 upstream/main（43 个新提交）与 0.15.0（2026-11-03）
+
+`v1.0.0-rc.47` 之后上游一直没发新 rc，但 `upstream/main` 已累积 **43 个提交**，包含我们关心的
+任务插件、Gemini Omni 计费、HTTP/2 健康检查、日志轮转、DOMPurify 安全升级等；依赖也有升级。
+按“该跟的可以跟”的要求，这次不再等 rc，直接以 main 为新基线。
+
+| 事项 | 结果 |
+|---|---|
+| 重放方式 | 在临时分支 `tmp-rebase` 上 `git rebase --onto upstream/main v1.0.0-rc.47 dev`，先把生成的 `patches/series` 移到仓库外（未跟踪产物会挡住历史提交） |
+| 冲突 | **零冲突，100/100 个自有提交重放成功**。`upstream-sync.sh status`：Behind upstream 0、Custom commits 100、overlap 0 |
+| 基线 | `UPSTREAM_BASE=45746eee4de25ab1eb75d4b7fbb8de2199483ea3`（2026-11-03 的 main HEAD；因无新 rc，固定到具体 commit，而不是移动的 `upstream/main`） |
+| 依赖 | 上游带入 go.mod/relaykit 5 行与前端 lock 238 行更新（DOMPurify 等）；前端重新 `bun install --frozen-lockfile` + 类型检查通过 |
+| 门禁 | `go build ./...`；`router` / `model` / `service` 定向测试；前端 `tsgo -b`（1,414 文件）、渠道测试 **378/378**、生产构建；镜像 `new-api-daily-limit:0.15.0` |
+| 端到端 | 本地栈 harness 连跑两次 **38/38**（上游合并后行为未回归） |
+| 版本 | 0.15.0（基线升级按规则进位）；README/PRODUCT/DEPLOY/OPERATIONS 同步 |
+| 这一段不证明的事 | 没有跑 `go test ./...` 全量（只跑定向）；上游带来的 Gemini Omni/任务插件新功能没有真实账号/Key 实测；生产服务器升级与冒烟在发布后单独做 |
