@@ -3,7 +3,9 @@ package model
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -299,6 +301,78 @@ func TestSnapshot_Roundtrip(t *testing.T) {
 	assert.JSONEq(t, string(task.Data), string(snap.Data))
 	assert.Equal(t, task.PrivateData.PluginState, snap.PluginState)
 	assert.Equal(t, task.PrivateData.PollFailures, snap.PollFailures)
+}
+
+func TestTaskPrivateDataPersistsChannelIdentity(t *testing.T) {
+	for _, dialect := range []string{"sqlite", "mysql", "postgres"} {
+		t.Run(dialect, func(t *testing.T) {
+			var driver gorm.Dialector
+			switch dialect {
+			case "sqlite":
+				driver = sqlite.Open(":memory:")
+			case "mysql":
+				dsn := os.Getenv("TEST_MYSQL_DSN")
+				if dsn == "" {
+					t.Skip("TEST_MYSQL_DSN is not configured")
+				}
+				driver = mysql.Open(dsn)
+			case "postgres":
+				dsn := os.Getenv("TEST_POSTGRES_DSN")
+				if dsn == "" {
+					t.Skip("TEST_POSTGRES_DSN is not configured")
+				}
+				driver = postgres.Open(dsn)
+			}
+			tablePrefix := fmt.Sprintf("task_private_test_%d_%d_", os.Getpid(), time.Now().UnixNano())
+			db, err := gorm.Open(driver, &gorm.Config{NamingStrategy: schema.NamingStrategy{TablePrefix: tablePrefix}})
+			require.NoError(t, err)
+			sqlDB, err := db.DB()
+			require.NoError(t, err)
+			sqlDB.SetMaxOpenConns(1)
+			t.Cleanup(func() {
+				assert.NoError(t, sqlDB.Close())
+			})
+			if dialect != "sqlite" {
+				databaseQuery := "SELECT current_database()"
+				if dialect == "mysql" {
+					databaseQuery = "SELECT DATABASE()"
+				}
+				var database string
+				require.NoError(t, db.Raw(databaseQuery).Scan(&database).Error)
+				if !strings.HasPrefix(database, "test_") && !strings.HasSuffix(database, "_test") && !strings.Contains(database, "_test_") {
+					t.Fatalf("refusing to use non-test database %q for %s", database, dialect)
+				}
+			}
+			t.Cleanup(func() {
+				assert.NoError(t, db.Migrator().DropTable(&Task{}))
+			})
+			require.NoError(t, db.AutoMigrate(&Task{}))
+			var version string
+			versionQuery := "SELECT version()"
+			if dialect == "sqlite" {
+				versionQuery = "SELECT sqlite_version()"
+			}
+			require.NoError(t, db.Raw(versionQuery).Scan(&version).Error)
+			t.Logf("database version: %s", version)
+
+			keyIndex := 0
+			for _, tc := range []struct {
+				name    string
+				private TaskPrivateData
+			}{
+				{name: "channel key index", private: TaskPrivateData{ChannelKeyIndex: &keyIndex}},
+				{name: "credential account", private: TaskPrivateData{CredentialAccount: "account-a"}},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					task := &Task{TaskID: "task_private_" + dialect + "_" + tc.name, Status: TaskStatusInProgress, PrivateData: tc.private, Data: json.RawMessage(`{}`)}
+					require.NoError(t, db.Create(task).Error)
+					var reloaded Task
+					require.NoError(t, db.First(&reloaded, task.ID).Error)
+					assert.Equal(t, tc.private, reloaded.PrivateData)
+				})
+			}
+		})
+	}
 }
 
 // ---------------------------------------------------------------------------
