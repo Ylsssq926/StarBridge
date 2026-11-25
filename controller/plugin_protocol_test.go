@@ -1998,6 +1998,105 @@ func TestServeTaskPluginImageProtocolAppliesChannelOverrides(t *testing.T) {
 	}
 }
 
+func TestAlibabaImageUsageRejectsPayloadCountMismatch(t *testing.T) {
+	source, err := plugins.Source("alibaba")
+	require.NoError(t, err)
+	plugin, err := pluginruntime.NewRegistry().RegisterFactory(source, pluginruntime.Options{Key: "alibaba"})
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name     string
+		reported any
+		images   int
+		valid    bool
+	}{
+		{name: "matching count", reported: 1, images: 1, valid: true},
+		{name: "reported more images", reported: 2, images: 1},
+		{name: "reported zero with image", reported: 0, images: 1},
+		{name: "fractional count", reported: 1.5, images: 1},
+		{name: "negative count", reported: -1, images: 1},
+		{name: "oversized count", reported: 129, images: 1},
+		{name: "reported image without payload", reported: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newImageProtocolTestContext("")
+			c.Set(pluginruntime.ContextKeyRouteRequest, pluginruntime.RouteRequestContext{
+				RequestBody: map[string]any{"model": "qwen-image-3.0-pro", "prompt": "a cat", "n": 1},
+			})
+			info := &relaycommon.RelayInfo{
+				OriginModelName: "qwen-image-3.0-pro",
+				ChannelMeta:     &relaycommon.ChannelMeta{ChannelBaseUrl: "https://provider.example", ApiKey: "fixture-key", UpstreamModelName: "qwen-image-3.0-pro"},
+				TaskRelayInfo:   &relaycommon.TaskRelayInfo{PublicTaskID: "task_image"},
+			}
+			adaptor := taskjsplugin.New(plugin)
+			adaptor.Init(info)
+
+			content := make([]any, 0, tc.images)
+			for index := range tc.images {
+				content = append(content, map[string]any{"image": fmt.Sprintf("https://cdn.example/%d.png", index)})
+			}
+			body := map[string]any{
+				"request_id": "request_image",
+				"output":     map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": content}}}},
+				"usage":      map[string]any{"output_image_count": tc.reported},
+			}
+			if tc.images > 0 {
+				raw, marshalErr := common.Marshal(body)
+				require.NoError(t, marshalErr)
+				parsed, parseErr := adaptor.ParseResponse(c, &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(raw))}, info)
+				require.Nil(t, parseErr)
+				require.NotNil(t, parsed)
+				require.NotNil(t, parsed.Immediate)
+				assert.Equal(t, model.TaskStatusSuccess, parsed.Immediate.Status)
+				if tc.valid {
+					assert.EqualValues(t, 1, parsed.Immediate.UsageFacts["image_count"])
+				} else {
+					assert.NotContains(t, parsed.Immediate.UsageFacts, "image_count")
+				}
+				submitUsage := adaptor.AdjustBillingOnSubmit(info, parsed.TaskData)
+				if tc.valid {
+					assert.EqualValues(t, 1, submitUsage["image_count"])
+				} else {
+					assert.Nil(t, submitUsage)
+				}
+			} else {
+				raw, marshalErr := common.Marshal(body)
+				require.NoError(t, marshalErr)
+				assert.Nil(t, adaptor.AdjustBillingOnSubmit(info, raw))
+			}
+
+			results := make([]any, 0, tc.images)
+			for index := range tc.images {
+				results = append(results, map[string]any{"url": fmt.Sprintf("https://cdn.example/%d.png", index)})
+			}
+			polled := map[string]any{
+				"output": map[string]any{
+					"task_id": "upstream_image", "task_status": "SUCCEEDED",
+					"results": results,
+				},
+				"usage": map[string]any{"image_count": tc.reported},
+			}
+			raw, err := common.Marshal(polled)
+			require.NoError(t, err)
+			task := &model.Task{TaskID: "task_image", Properties: model.Properties{OriginModelName: info.OriginModelName, UpstreamModelName: info.UpstreamModelName}}
+			task.PrivateData.UpstreamTaskID = "upstream_image"
+			result, err := adaptor.ParseTaskResult(task, &http.Response{StatusCode: http.StatusOK}, raw)
+			require.NoError(t, err)
+			require.NotNil(t, result)
+			wantStatus := model.TaskStatusSuccess
+			if tc.images == 0 {
+				wantStatus = model.TaskStatusFailure
+			}
+			assert.Equal(t, wantStatus, result.Status)
+			if tc.valid {
+				assert.EqualValues(t, 1, result.UsageFacts["image_count"])
+			} else {
+				assert.NotContains(t, result.UsageFacts, "image_count")
+			}
+		})
+	}
+}
+
 func TestImageProtocolOverridesPreservePluginJSONOrder(t *testing.T) {
 	source := strings.Replace(imageProtocolTestPlugin, `protocols:["openai_image"]`, `requiredCapabilities:["json-order@1"],protocols:["openai_image"]`, 1)
 	source = strings.Replace(source, `return {url:ctx.baseUrl+"/images"}`, `return {url:ctx.baseUrl+"/images",body:ctx.requestBody}`, 1)
