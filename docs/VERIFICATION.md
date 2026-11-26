@@ -830,17 +830,18 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 | 回滚资产 | 保留 `new-api-daily-limit:0.15.0` 镜像、`.env.pre-0.16.0`、即时 DB 备份；回滚=改回 `NEW_API_IMAGE` + `up -d new-api`（不带 `-v`） |
 | 这一段不证明的事 | 没有跑 `go test ./...` 全量（只跑定向）；上游插件市场/moego alpha.3/价格审核没有真实账号/Key 实测；生产冒烟只覆盖请求/每 key 限额/用量/探测主链路，未覆盖 429 冷却/外部状态/恢复上限（本地 harness 有覆盖）；真实账号与厂商 Key 仍未验证 |
 
-## 42. 跟进最新 upstream/main（29 个新提交）与 0.17.0（2026-11-25）
+## 42. 跟进最新 upstream/main（29 个新提交）与 0.17.0（2026-11-25–26）
 
 旧基线 `b388140ac` 之后，`upstream/main` 新增 **29 个提交、136 个文件**（`+6344/−1383`）。
-本轮固定到 `6627f0e3f37c002564b630a73e5afb0d28a92d3b`，重放 **103/103** 个自有提交；上游缓存、
+本轮固定到 `6627f0e3f37c002564b630a73e5afb0d28a92d3b`，初轮重放 **103/103** 个自有提交，
+自审修复与证据补录后形成最终 **105/105** 个补丁；上游缓存、
 插件市场与请求插件行为保留，StarBridge 的渠道/用户/分组日预算、每 key 预算/RPM/冷却/亲和、
 有界自动恢复和外部 key 状态契约保留。七语言 locale 冲突按 key 取并集，校验结果为
 `LOCALE_KEYS_OK 7834 keys x 7`。
 
 | 事项 | 实际命令与结果 |
 |---|---|
-| 重放与基线 | `upstream-sync.sh drill upstream/main` 导出 103 个补丁，在 `../new-api-upstream-main` 用 `git am -3` 重放；`git merge-base --is-ancestor 6627f0e3 HEAD` 通过，`base..HEAD` 为 103 个提交。同步脚本的 `UPSTREAM_BASE` 已抬到完整 SHA |
+| 重放与基线 | `upstream-sync.sh drill upstream/main` 初轮导出 103 个补丁并用 `git am -3` 重放；自审后补成最终 105 个补丁、129 个功能文件。最终干净重放树与 dev 树均为 `dd4f542419c330142b5cb8841bb17d970afd7b8a`，`export-series` 校验 `commits == series` 通过。同步脚本的 `UPSTREAM_BASE` 已抬到完整 SHA |
 | 独立模块 | `relaykit/` 与 `tokenkit/` 分别执行 `GOWORK=off go build ./...`、`GOWORK=off go test ./... -count=1`，全部通过 |
 | 后端全量回归 | 用三组覆盖 `go list ./...` 的全部包：① `GOMAXPROCS=2 go test -p 1 ./ ./common/... ./constant ./dto ./e2e ./i18n ./logger ./middleware ./oauth ./pkg/... ./plugins ./setting/... ./types -count=1 -timeout=8m`；② 同参数跑 `./controller ./model ./router ./service/...`；③ 同参数跑 `./relay/...`。三组全部通过，不是只跑定向用例 |
 | 最终后端复验 | 审查后又跑 `GOMAXPROCS=2 go test -p 1 ./logger ./middleware ./service ./model -count=1 -timeout=8m`，全部通过；根模块、`relaykit`、`tokenkit` 的 `go build ./...` 全部通过 |
@@ -886,5 +887,20 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 全新卷后完成上述验证。Windows Git Bash 曾把 `SQLITE_PATH=/data/...` 改写成宿主机路径，使用
 `MSYS_NO_PATHCONV=1` 后最小部署通过；这是本地命令环境问题，不是镜像缺陷。
 
-仍未验证：真实 Kiro/Antigravity 账号、真实国内厂商/生图 Key、真实出图；这些需要外部凭据。公开
-快照/tag/CI 与香港生产升级在发布阶段单独记录，不在本章冒充已完成。
+仍未验证：真实 Kiro/Antigravity 账号、真实国内厂商/生图 Key、真实出图；这些需要外部凭据。
+域名/TLS、支付、邮件验证/Turnstile 或邀请策略也仍未配置。
+
+### 42.3 发布、CI 与香港生产落地
+
+| 事项 | 实际结果 |
+|---|---|
+| 公开快照与 tag | `publish-snapshot.sh` 普通 fast-forward 发布：`starbridge/main=418754cf2d6e0b8b8c200fda9e16e33725271fc1`，父提交 `11cf494eb`；annotated tag `starbridge-0.17.0` 指向该快照提交。未强推，未推送 `origin`/`upstream` |
+| Release 与 CI | GitHub Release `starbridge-0.17.0` 已创建；Product Gates run **45745719559** 对快照 SHA 运行，frontend/backend 均 success，sync-integrity 按快照线设计 skipped |
+| 生产升级 | 香港 `43.132.228.195` 原地升级 `new-api-daily-limit:0.17.0`，仅重建 new-api；PG/Redis/AIClient2API 保持原 uptime。容器 healthy，`/api/status` 返回 `version=0.17.0`，`setup=true` |
+| 回滚资产 | 升级前即时备份 `backups/pre-upgrade-0.17.0-20261126-105855.sql.gz`：72,591 bytes、258 statements，`sudo gzip -t` 与解压复验通过；保留 `.env.pre-0.17.0` 与 0.16.0 镜像。`.env` 只更新镜像版本 |
+| 生产冒烟 | 独立 mock 上执行最小自清理 smoke：**15/15**。版本/setup/登录、临时价格、双 key 渠道、每 key 请求限额、两次 200、第三次 429 `channel:key_daily_limit_exceeded`、用量 2、单 key 探测、渠道/令牌/价格精确恢复全部通过 |
+| 独立清理核查 | 直接查生产 Postgres：`users=1`、root `1:100`、`channels=0`、live tokens `0`、临时渠道 0、临时 active token 0、`ModelPrice={}`。两个临时脚本、mock 日志/pid 已删除，3999 端口关闭 |
+| 本地清理 | 本轮 `starbridge-017-*` 五个容器、两个临时卷、一个临时网络、override/smoke 临时文件已删除；保留 0.17.0 镜像。`git worktree list` 只剩主工作树 |
+
+首次生产 smoke 在功能断言全部通过后，因 harness 错查 `channels.deleted_at`（该表无此列）退出；这是验证脚本缺陷，
+不是产品故障。修正断言后完整重跑 15/15，并以独立数据库查询确认清理结果。
