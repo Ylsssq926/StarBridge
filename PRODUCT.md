@@ -52,6 +52,8 @@
 
 0.17.0 镜像已在独立本地栈完成首启，`/api/status` 返回 `version=0.17.0`，管理员向导和登录通过。端到端结果为日预算 **38/38**、协议兼容 **8/8**、可观测性 **17/17**、渠道类型适配 **17/17**（mock 可路由类型限额 **13/13**）、无 Redis 的 SQLite 最小部署 **10/10**。
 
+0.17.0 已通过普通快照发布到 `starbridge/main`（`418754cf2`），tag 为 `starbridge-0.17.0`，Product Gates run 45745719559 全绿。香港生产已原地升级并 healthy，最小生产冒烟 **15/15**，临时渠道、令牌与价格均经独立数据库查询确认清理；回滚备份、旧镜像与 `.env.pre-0.17.0` 保留。
+
 ## 每日预算的三层（0.7.0 起）
 
 | 层级 | 设在哪 | 拦什么 | 错误码 |
@@ -164,7 +166,7 @@ docker compose -f docker-compose.poc.yml up -d
 - 内置阿里图片插件 mock 验证
 - compose 起停与容器网络验证
 - patch 跨 rc.46 / rc.47 / main 重放验证；跟进收敛为一条 `drill` 命令。2026-11-25 跟进最新 main，
-  以 `upstream/main@6627f0e3` 为新基线重放 103/103（29 个上游提交、136 个上游文件变化），
+  以 `upstream/main@6627f0e3` 为新基线完成最终 105/105 补丁重放（29 个上游提交、136 个上游文件变化），
   保留上游缓存、插件市场与请求插件行为，并完成全量后端、前端和三库回归
 - 本地请求错误不再进入按 key 冷却/失败计数；百炼图片 usage 与实际交付数量不一致时保留预扣；
   任务私有数据完整持久化按 key 索引与凭据账号
@@ -196,7 +198,7 @@ docker compose -f docker-compose.poc.yml up -d
 - 协议/接线兼容 8 项全通过：OpenAI、Claude、Gemini 三种入站格式 + 生图 + 错误语义（503 与 429 区分）+ 无效令牌 + 旁路可达。
 - 逐上游类型：17/17 类型面板适配、13/13 个 mock 可路由类型到顶 429（含 58/59/60 旁路类型与 62/63 推理框架）；4 个已知 mock 协议缺口不冒充限额已测。
 - 三库与首启：真实 SQLite/MySQL/PostgreSQL 回归矩阵通过；0.17.0 另在无 Redis 的全新 SQLite 容器完成首启与预算验证 10/10，Postgres 镜像栈完成 38/38 日预算验证；`/setup` 向导建出的首个账号即管理员，无需手工提权。
-- 发布门禁已落成 `.github/workflows/product-gates.yml`，其等价命令在本地演练通过。
+- 发布门禁已落成 `.github/workflows/product-gates.yml`；0.17.0 快照的真实 CI run 45745719559 全绿。
 - 文档自身也过了"主张 vs 证据"审计（`docs/VERIFICATION.md` §12）：过期数字、凭记忆写的面板地图、含糊的时序说法都改成了实测值。
 
 上线后的自服务操作面板见 [docs/OPERATIONS.md](docs/OPERATIONS.md)。真实 Kiro/Antigravity 账号与真实国内厂商 Key 仍未接入，属于外部凭据依赖。
