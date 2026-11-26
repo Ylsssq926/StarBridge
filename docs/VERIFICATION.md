@@ -822,7 +822,13 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 | 后端门禁 | `go build ./...`、`relaykit`/`tokenkit` 各自 `GOWORK=off go build ./...` 全 0；`common -run Daily`、`model -run 'Daily\|FilterCandidate\|TaskPlugin'`、`model` channel_status（我方持久化测试 + 上游手动禁用/bump 测试共存）、`service` 计费回归全 ok |
 | 前端门禁 | `bun install --frozen-lockfile` + `bun run build` + `bun run typecheck`（**1,498 文件无类型错误**）；渠道单测 **41 文件 / 458 测试全过**（含上游插件市场/登录插件新测试与我方日预算测试） |
 | 版本 | 0.16.0（基线升级进位）；PRODUCT/README/DEPLOY/ITERATION_PLAN/OPERATIONS 基线与版本同步 |
-| 这一段不证明的事 | 没有跑 `go test ./...` 全量（只跑定向）；上游插件市场/moego alpha.3/价格审核没有真实账号/Key 实测；端到端 harness 与生产升级冒烟在发布后单独做 |
+| 镜像 | `scripts/build-image.sh` 三段全 0（前端 install/build、`CGO_ENABLED=0 GOOS=linux` 静态二进制 142MB）；`Dockerfile.product` 打四 tag（`new-api-daily-limit:{local,0.16.0}` + `starbridge-gateway:{local,0.16.0}`，315MB），容器内 `/new-api --version` 自报 `0.16.0` |
+| 发布 | `publish-snapshot.sh`：dev 树压成快照 `main=11cf494eb`（父 `ea3270bdb`=0.15.0，fast-forward 不强推），tag `starbridge-0.16.0` 推送 starbridge；**未碰 origin/upstream** |
+| CI | Product Gates run `43584528871`（push main 触发）：`frontend success` / `backend success` / `sync-integrity skipped`（main 快照线按设计跳过），整体 success |
+| 生产升级 | HK `43.132.228.195` 原地升级：先取即时备份 `backups/pre-upgrade-0.16.0-20261114-182133.sql.gz`（49KB，gzip 有效，76 条 CREATE/COPY=38 表）；`docker save`→scp→`docker load`；`.env` 仅改 `NEW_API_IMAGE`（备份 `.env.pre-0.16.0`）；`up -d new-api` 只重建网关，约 35s healthy，`/api/status` 自报 `0.16.0`，`/api/setup status:true`（数据保留、不可重入）。PG/Redis/旁路 uptime 未变（2 周/11 天），未动 PM2/nginx/SSH |
+| 生产冒烟 | 宿主 node v20 跑 `mock-upstream.cjs`（3999，`host.docker.internal` 可达），临时双 key 渠道 + 临时 token：登录保留、2+2 限额写入、`200/200/200/200/429 channel:key_daily_limit_exceeded`、用量 `2/2`、单 key 探测 `time=0.041s` 均 PASS。脚本自身 6/7（末条 ModelPrice 恢复比对因 GET 表示差异假阴性）；**独立 DB 核查**确认 `ModelPrice={}`（无 smoke 条目）、`channels=0 / tokens=0 / smoke 日志=0`、mock 已停。临时脚本已清理 |
+| 回滚资产 | 保留 `new-api-daily-limit:0.15.0` 镜像、`.env.pre-0.16.0`、即时 DB 备份；回滚=改回 `NEW_API_IMAGE` + `up -d new-api`（不带 `-v`） |
+| 这一段不证明的事 | 没有跑 `go test ./...` 全量（只跑定向）；上游插件市场/moego alpha.3/价格审核没有真实账号/Key 实测；生产冒烟只覆盖请求/每 key 限额/用量/探测主链路，未覆盖 429 冷却/外部状态/恢复上限（本地 harness 有覆盖）；真实账号与厂商 Key 仍未验证 |
 
 ## 42. 跟进最新 upstream/main（29 个新提交）与 0.17.0（2026-11-25）
 
