@@ -131,7 +131,7 @@ git diff --check
 > 2026-12-07 跟到 `6e40d9a63` 时热点换了：28 个上游提交、29 个重叠文件，真正冲突只有
 > `i18n/keys.go` 和 `service/channel_select.go`，但后者在 patch 0001 与 0011 各停一次。原因是上游把
 > auto 分组选路改成 `candidate/groupErr`，并新增“模型未配置 404 / 已配置无候选 503”的区分；
-> 正确做法是把日预算 sentinel 放回新控制流，而不是保留旧的 `break` 结构。`pluginkit` 和 `imgkit`
+> 正确做法是把日预算 sentinel 放回新控制流，而不是保留旧的 `break` 结构。`pluginkit`
 > 是上游新拆出的独立 Go 模块，重放后仍需 `GOWORK=off` 单独构建测试。
 
 - `common/channel_daily_limit.go`：多指标计数（tokens / requests）与 Redis 不可用时的回退

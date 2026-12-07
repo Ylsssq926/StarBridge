@@ -41,7 +41,7 @@ jobs:
           go build ./...
       - name: Build and test independent modules
         run: |
-          for module in relaykit tokenkit pluginkit imgkit; do
+          for module in relaykit tokenkit pluginkit; do
             echo "==> $module"
             (cd "$module" && GOWORK=off go build ./... && GOWORK=off go test ./... -count=1)
           done
