@@ -37,7 +37,15 @@ echo "NODE_CHECK_OK_LINUX: $(ls scripts/*.mjs | wc -l) harnesses"
 
 if [ "${SKIP_GO:-0}" != "1" ]; then
   echo "==> mounting $ROOT into $GO_IMAGE"
-  docker run --rm -v "$ROOT:/repo" -w /repo "$GO_IMAGE" bash -c '
+  # The container has no access to the host's go env file or module cache.
+  # Pass an explicitly configured proxy/sumdb through; otherwise a blocked
+  # proxy.golang.org looks like a hung build with no output.
+  GO_DOCKER_ENV=()
+  for name in GOPROXY GOSUMDB GOPRIVATE; do
+    value="${!name:-}"
+    if [ -n "$value" ]; then GO_DOCKER_ENV+=(-e "$name=$value"); fi
+  done
+  docker run --rm -v "$ROOT:/repo" -w /repo "${GO_DOCKER_ENV[@]}" "$GO_IMAGE" bash -c '
 set -e
 export PATH=/usr/local/go/bin:$PATH
 export CGO_ENABLED=0
