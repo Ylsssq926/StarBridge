@@ -875,6 +875,8 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 5. **测试隔离修复**：关闭被替换的 SQLite 审计连接；路由用例清空渠道缓存并关闭跨用例的 key 亲和；
    HTTP/2 测试服务器在 GOAWAY 后保留旧连接到响应完成，避免 Windows 先收到 RST。定向复跑分别通过
    （router `-count=3`、middleware `-count=3`、GOAWAY `-count=20`）。
+   **2026-12-08 更正**：GOAWAY 那条适配已撤回，见 §44——在 `6e40d9a63` 基线下它反而让两个用例
+   在 Windows 稳定失败，且基线原版重复跑同样不稳定，所以不再保留这条私有改动。
 
 ### 42.2 自审与边界
 
@@ -940,3 +942,77 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 | 发布系列 | 0.18.1 快照为 **113 patches / 131 functional files**，`export-series` 的 `commits == series` 通过；在 `upstream/main@6e40d9a63` 上最终干净重放，replay tree 与 dev tree 一致。发布后的文档证据提交不属于 0.18.1 快照 |
 | 0.18.0 CI 失败 | 0.18.0 快照 tag 推送后，Product Gates backend 失败：本地未跟踪且被 `.git/info/exclude` 排除的 `imgkit/` 被误写进 Linux/CI 门禁，发布树里没有这个目录。前端成功，backend 在 `cd imgkit` 处失败；没有部署生产。0.18.0 tag 不移动，按不可变版本规则重发 0.18.1 |
 | 尚未验证 | 没有真实 Antigravity RT，因此“真实账号刷新、模型列表、流式/图片请求”仍未证明；AIClient 的 TOS/401 自动清理仍需真实账号数据；商业中转的 ToS/封号风险未改变 |
+
+## 44. 0.18.1 发布后基本验证与两处缺陷（2026-12-08）
+
+触发：用户要求"再做一下基本验证"，并指出 GitHub 上有报错。
+
+### 44.1 GitHub 报错定位
+
+远端只有一处红色：`starbridge-0.18.0`（run `47852465522`）的 backend job，根因即 §43 记录的
+`imgkit/` 误入 CI 门禁。`main` HEAD 与 `starbridge-0.18.1`（run `47854085362`）三个 job 为
+backend success / frontend success / sync-integrity skipped（`sync-integrity` 按 workflow 里的
+`if: github.ref_name != 'main'` 设计为只在开发线跑，不是失败）。仓库未归档、无 open issue、
+无 Dependabot/Code Scanning 告警源（Dependabot 未启用、code scanning 无分析）。0.18.0 tag 按
+不可变规则保留，因此那条红色记录会长期留在 Actions 历史里。
+
+### 44.2 基本验证实测
+
+| 项 | 结果 |
+|---|---|
+| 上游偏移 | `behind 0 commits`、`overlap 0 files`，基线仍是 `upstream/main@6e40d9a63` |
+| series 完整性 | `export-series: OK (commits == series)`，115 patches == 115 commits，131 功能文件 |
+| 后端构建 | `go build ./...` 通过 |
+| 独立模块 | `relaykit` / `tokenkit` / `pluginkit` 各自 `GOWORK=off go build && go test` 通过 |
+| 后端测试 | `./common -run Daily`、`./model -run 'Daily\|FilterCandidate\|TaskPlugin'`、`./service -run 'TestSettle_\|TestTaskBilling\|TestLogTaskConsumption\|TestRecalculate'`，以及 `./service/...`、`./model/...` 全包通过 |
+| 前端 | `bun run typecheck` ✓ 1511 文件无错误；`vitest run` 240 文件 / 2942 测试全过（381s） |
+| lint | CI 等价的范围门（我们碰过的 14 个 `web/src` ts/tsx）**0 warnings / 0 errors**；全树 `bun run lint` 为 66 warnings / 145 errors，属上游既存债务（workflow 注释里记的 158 errors 是旧基线口径，本次实测已降到 145） |
+| i18n | 七语言 key 集合完全一致，各 7857 key |
+| compose | `docker compose -f docker-compose.poc.yml config -q` 通过；`docker-compose.server.yml` 是服务器侧未入库的 overlay（本地不存在属预期） |
+| 发布镜像 | `new-api-daily-limit:0.18.1` 起全新 SQLite 实例，最小部署实测 **10/10**（含 token 预算 200→429、无 usage 的图片请求被 request 预算挡住） |
+| 生产 | 网关 0.18.1 healthy、`/api/status` 实测 `version=0.18.1 setup=true`；侧车 `/app/VERSION=3.8.1`、UI 200；PG/Redis 未重建；宿主 up 202 天、磁盘 31%（33G 可用）、可用内存约 1.1G/1.9G |
+
+### 44.3 缺陷 1（我方回归，已修）：GOAWAY 测试适配过期
+
+`go test ./relay/...` 在 Windows 上稳定失败两项：
+`TestUpstreamGetBody_HTTP2RetryAfterGracefulGoAway_PassThrough` 与
+`TestUpstreamGetBody_HTTP2CannotRetryWithoutGetBody`，报错是 `wsarecv: An established connection
+was aborted by the software in your host machine`。
+
+对照实验（同一棵树只换测试文件）：
+
+| 测试文件版本 | `-count=1` | `-count=5` | `-count=20` |
+|---|---|---|---|
+| 我方（§42 的保活适配） | FAIL（0.01s 即中止） | FAIL | 未跑 |
+| 上游基线原版 | PASS | 未跑 | FAIL |
+
+结论：这条适配的既定目的（"避免 Windows 先收到 RST"）在 `6e40d9a63` 基线下已不成立——它自己稳定失败，
+而基线原版重复跑同样不稳定。`relay/channel/api_request_getbody_test.go` 是本轮之前我方补丁在
+`relay/channel/` 下唯一碰过的文件，撤回后该目录与上游零差异，补丁面减 1 个文件。
+
+处置：`git checkout <base> -- relay/channel/api_request_getbody_test.go` 撤回适配；给
+Product Gates backend job 增加 `go test ./relay/... -count=1`，把这类用例的判定权交给 Linux runner
+（Windows loopback 上 HTTP/2 GOAWAY 时序不可靠，本机结果不当门禁）。
+
+### 44.4 缺陷 2（harness 假红，已修）：最小部署脚本不预检 mock 上游
+
+第一次跑 `verify-minimal-deployment.mjs` 时没起 `scripts/mock-upstream.cjs`，脚本报的是两条
+`500/500 code=do_request_failed`，看起来像限额功能坏了，实际是缺前置；更糟的是它已经走完 `/api/setup`，
+把"全新实例"状态消耗掉了，直接重跑第一条检查也会失败。
+
+处置：`main()` 开头先探测 `MOCK_BASE`（默认 `http://localhost:3999`）的 `/v1/models`，不可达就打印
+"start it first: node scripts/mock-upstream.cjs" 并非 0 退出，不碰实例；脚本头的 Usage 补上前置命令。
+起 mock 后同一镜像复跑 **10/10**。`docs/OPERATIONS.md` 的最小部署段落仍只写了两条命令，
+现在由脚本自身的 fail-fast 提示兜底。
+
+### 44.5 已定位、本轮未改的问题
+
+- **Redis 口令出现在容器 argv**：`docker-compose.poc.yml` 用 `redis-server --requirepass ${REDIS_PASSWORD}`，
+  healthcheck 又用 `redis-cli -a ${REDIS_PASSWORD}`。生产实测 `docker inspect .Config.Cmd` 与
+  `docker events` 都能看到明文口令，宿主任意本地用户 `ps` 也能读到。改法是走配置文件或
+  `REDISCLI_AUTH` 环境变量，但要重建生产 redis 容器（会丢缓存、需重启网关），所以留到下一次发版一起做。
+- **`docker-compose.server.yml` 未入库**：生产 overlay（`--maxmemory 48mb`、`host-gateway` 等）只存在于
+  服务器和交接文档里，机器损毁即丢失。建议入库一份 example，真实文件继续不跟踪。
+- Product Gates workflow 里"全树 lint 66 warnings / 158 errors"是旧基线口径的数字，本次实测 145 errors；
+  这类写死的数字会腐烂，后续改成不给具体数值。
+

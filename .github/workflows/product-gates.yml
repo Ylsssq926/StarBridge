@@ -51,6 +51,11 @@ jobs:
         run: go test ./model -run 'Daily|FilterCandidate|TaskPlugin' -count=1
       - name: Task billing regression
         run: go test ./service -run 'TestSettle_|TestTaskBilling|TestLogTaskConsumption|TestRecalculate' -count=1
+      - name: Relay package tests
+        run: |
+          # 这里跑整包，因为 relay/channel 的 HTTP/2 GOAWAY 重试用例在 Windows loopback 上
+          # 不稳定（连接中止先于 GOAWAY 被读到），本机结果不能当门禁；Linux runner 才是。
+          go test ./relay/... -count=1
 
   frontend:
     runs-on: ubuntu-latest

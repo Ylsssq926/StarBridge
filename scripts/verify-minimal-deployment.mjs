@@ -5,8 +5,9 @@
 //      and both enforced on the plain database selection path;
 //   3. image requests (which report no usage) are stopped by the request budget.
 //
-// Usage (SQLite, the default):
+// Usage (SQLite, the default): the mock upstream is a prerequisite, not optional.
 //   docker run -d --name nap-sqlite -p 127.0.0.1:3811:3000 new-api-daily-limit:<ver>
+//   node scripts/mock-upstream.cjs &
 //   node scripts/verify-minimal-deployment.mjs [base_url] [container]
 //
 // Usage (any other engine): point KEY_CMD at a command that prints the plaintext
@@ -147,6 +148,21 @@ async function readRelayTokenKey(name) {
 }
 
 async function main() {
+  // Both budget checks relay through the mock upstream, so probe it from the host
+  // first. A missing mock otherwise shows up as two `do_request_failed` 500s, and
+  // by then /api/setup has already consumed the fresh instance this run needs.
+  const hostMockBase = process.env.MOCK_BASE || 'http://localhost:3999';
+  const mockUp = await fetch(`${hostMockBase}/v1/models`)
+    .then((r) => r.ok)
+    .catch(() => false);
+  if (!mockUp) {
+    console.error(
+      `ERROR: mock upstream not reachable at ${hostMockBase}; start it first:\n` +
+        '       node scripts/mock-upstream.cjs'
+    );
+    process.exit(1);
+  }
+
   const before = await api('/api/setup');
   record(
     `fresh instance reports ${EXPECT_DB} and no root yet`,
