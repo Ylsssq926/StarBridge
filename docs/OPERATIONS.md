@@ -33,7 +33,7 @@
 | `/users` `/redemption-codes` `/subscriptions` `/wallet` | 用户、兑换码、订阅、额度/支付 | 运营 |
 | `/keys` 之外还有 `/profile` | 个人资料、密码、2FA、Passkey、OAuth 绑定 | 账号自助 |
 | `/chat`、`/chat2link` | 内置会话与第三方客户端跳转配置 | 给使用者直接试 |
-| `/system-info` | 版本、数据库/缓存状态、性能 | 确认补丁版本（成品 0.17.0 显示 `0.17.0`） |
+| `/system-info` | 版本、数据库/缓存状态、性能 | 确认补丁版本（成品 0.18.0 显示 `0.18.0`） |
 | `/pricing`、`/pricing/<modelId>`、`/rankings`（公开） | 对外价格页与排行 | 客户端选型用 |
 
 > 表格来自 `web/src/routes/` 的实际路由与各界面 `section-registry.tsx` 的分节 id，不是照抄上游 README；系统设置页大多带 `$section` 子路径，例如实测见过的 `/system-settings/request-policies/routing`。
@@ -98,11 +98,34 @@ curl http://<host>:3800/v1/chat/completions \
 
 | 旁路 | 自带控制台 | 加账号方式 | 在 new-api 里怎么接 |
 |---|---|---|---|
-| AIClient2API | `http://127.0.0.1:3100` | 界面里逐个 provider 走 OAuth（容器内 `src/ui-modules/provider-api.js`、`oauth-api.js` 含 kiro/antigravity 相关模块；回调端口 8086 / 1455 / 56121 / 19876-19880 已在 compose 里只绑 127.0.0.1） | 渠道 `58` 或 `59`，Base URL `http://aiclient2api:3000/v1`，Key 填旁路自己的 API Key |
+| AIClient2API 3.8.1+ | `http://127.0.0.1:3100` | 界面里逐个 provider 走 OAuth；批量 RT 用 §5.1 的脚本（回调端口 8086 / 1455 / 56121 / 19876-19880 已在 compose 里只绑 127.0.0.1） | 渠道 `58` 或 `59`，Base URL `http://aiclient2api:3000/v1`，Key 填旁路自己的 API Key |
 | CLIProxyAPI | `http://127.0.0.1:8317` | 配置文件 `access.api-keys` + 各 provider 登录 | 渠道 `58`，Base URL 指向 8317 |
 | Sub2API | `http://127.0.0.1:8080` | 自带账号池与计费面板 | 渠道 `59`，填 Sub2API 颁发的 Key |
 
 > 这三个控制台都不该直接暴露公网；远程管理用 SSH 隧道：`ssh -L 3100:127.0.0.1:3100 <server>`。
+
+### 5.1 Antigravity RT 批量导入（AIClient2API）
+
+AIClient2API 3.6.5 起把插件信任密钥放在 `/app/.private`；升级或重建容器时必须保留
+`data/aiclient2api/private`，否则插件批准会丢失。
+
+RT（refresh token）不需要逐个走浏览器授权。脚本会按 SHA-256 去重，为每个 RT 写一个
+`configs/antigravity/` 下的 0600 凭据文件，并登记到 `provider_pools.json`：
+
+```bash
+node scripts/import-antigravity-rt.mjs --file /path/to/rt.txt --config-dir ./data/aiclient2api/configs --dry-run
+node scripts/import-antigravity-rt.mjs --file /path/to/rt.txt --config-dir ./data/aiclient2api/configs
+docker compose -f docker-compose.poc.yml restart aiclient2api
+```
+
+输入支持一行一个 RT、JSON 数组，或带 `refresh_token` / `refreshToken` 字段的导出对象。脚本不打印
+RT；输入文件在 Linux 上应保持 0600。它还会把 `gemini-antigravity` 合并进 `config.json` 的
+`MODEL_PROVIDER` / `DEFAULT_MODEL_PROVIDERS`，否则账号池能加载但请求不会按 Antigravity 路由。
+导入只建立凭据和池节点，token 是否仍有效由旁路首次刷新和后续健康检查判断；失效账号不会被网关当成可用渠道。
+
+大量速刷号可在 `config.json` 另设 `MAX_ERROR_COUNT: 3`（默认 10）和
+`RATE_LIMIT_COOLDOWN_ENABLED: true`，让连续失败或 429 的账号更快退出池；这些是旁路自己的策略，
+改完重启旁路生效。
 
 ## 6. 各上游类型在面板里的适配
 
@@ -127,13 +150,13 @@ curl http://<host>:3800/v1/chat/completions \
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 建完渠道马上 503 `model_not_found` | 内存缓存还没同步（PoC `SYNC_FREQUENCY=5`） | 实测：建完立即请求 503，等 7s 同一请求 200；要即时生效可关 `MEMORY_CACHE_ENABLED` 走数据库选路 |
+| 建完渠道短时间无候选 | 内存缓存还没同步（PoC `SYNC_FREQUENCY=5`） | 0.18.0 起，模型已配置但缓存未同步是 503 `no_available_channel`；模型完全未配置是 404 `model_not_found`。等一个同步周期，或关 `MEMORY_CACHE_ENABLED` 走数据库选路 |
 | 400 `model_price_error` | 模型没定价 | 去「系统设置 → 模型/运营」补倍率或按次价格 |
 | 429 `channel:daily_token_limit_exceeded` | 该渠道当日 token 已到达上限 | 面板里调高限额或置 0；次日零点（容器本地时区）自动重置 |
 | 429 `channel:daily_request_limit_exceeded` | 该渠道当日请求数已到达上限（生图/视频/按次任务也算） | 同上；账号型上游建议两个预算都设 |
 
 两个日预算计数器都按容器本地时区的"次日零点"过期：实测 `channel_daily_requests:<id>:<date>` 在当天 00:22 时剩余 TTL 85079s（≈23.6h），即零点整清空。
-| 503 与 429 混淆 | 两者语义不同：503 = 没有候选渠道；429 = 候选都在日限额上 | 已实测区分，无需处理 |
+| 404 / 503 / 429 混淆 | 三者语义不同：404 = 模型未配置；503 = 已配置但没有候选渠道；429 = 候选都在日限额上 | 已实测区分，无需处理 |
 | 刚发的请求没算进日限额 | 用量在响应发出后的结算阶段写入，瞬时并发可略微超限 | 与额度扣减同样的最终一致语义 |
 | 令牌 Key 看不到了 | 接口只返回掩码 Key（安全设计） | 只能创建当次复制；必要时新建令牌 |
 | 生图请求被上游拒 | 内置插件只覆盖阿里 `17`、豆包 `45/54` | 其它厂商用 `1`/`58` 渠道或旁路 |
@@ -298,9 +321,9 @@ git grep -nE "(ADMIN_PASS|PASSWD|PASSWORD|SECRET)[A-Za-z_]*(\|\||=) *'[^']{6,}'|
 
 | 事项 | 现状与操作 |
 |---|---|
-| 本地目录（**只有一个**） | `F:\Project\new-api` 是唯一目录，当前检出 `dev`（开发线，带完整历史，成品 0.17.0）。历史分支 `product/daily-limit`（rc.46 冻结线）与 `rehearsal-rc47` 只作为分支存在，不占目录。**不要手工 `git worktree add` 第二份长期检出**（2026-10-27 就因为这样出现过三个同名目录，见 `docs/VERIFICATION.md` §27）；演练新 tag 时 `drill` 自己建 `../new-api-<tag>` 临时工作树，用完删掉。判断自己在哪：`git branch --show-current` + `./scripts/upstream-sync.sh base` |
+| 本地目录（**只有一个**） | `F:\Project\new-api` 是唯一目录，当前检出 `dev`（开发线，带完整历史，成品 0.18.0）。历史分支 `product/daily-limit`（rc.46 冻结线）与 `rehearsal-rc47` 只作为分支存在，不占目录。**不要手工 `git worktree add` 第二份长期检出**（2026-10-27 就因为这样出现过三个同名目录，见 `docs/VERIFICATION.md` §27）；演练新 tag 时 `drill` 自己建 `../new-api-<tag>` 临时工作树，用完删掉。判断自己在哪：`git branch --show-current` + `./scripts/upstream-sync.sh base` |
 | 远端与分支（**对外只有 main**） | `starbridge` = 公开仓库，默认分支 **`main`**：**单提交起始的快照线**，只放"能直接部署的最终版"，没有开发历史。开发线 `dev` **不推送到远端**（`drill`/`export-series` 依赖它的上游祖先链）。发布只需 `./scripts/publish-snapshot.sh`：把 dev 的树压成一个快照提交，追加在 main 上并 push（fast-forward，不需要强推），必要时打 `v<版本>` tag。`origin` 仍指上游 `QuantumNous/new-api`，**永远不要往它推** |
-| 发行 tag | 最新 **`starbridge-0.17.0`**（annotated，指向 main 的快照提交）。上游的 `v1.0.0-rc.*` 不往本仓复制：重放基线由同步脚本从 upstream remote 取，所以 CI 不能假设检出自带 tag（见 `docs/VERIFICATION.md` §19）。查看：`git ls-remote --tags starbridge` |
+| 发行 tag | 最新 **`starbridge-0.18.0`**（annotated，指向 main 的快照提交）。上游的 `v1.0.0-rc.*` 不往本仓复制：重放基线由同步脚本从 upstream remote 取，所以 CI 不能假设检出自带 tag（见 `docs/VERIFICATION.md` §19）。查看：`git ls-remote --tags starbridge` |
 | 分支保护（**只保护 main**） | `main` 上已开：禁 force-push、禁删除分支、对 admin 生效；**不**要求 PR、**不**要求必需状态检查。因为发布是"追加提交"而不是强推，保护不会挡住 `publish-snapshot.sh`。开：`gh api -X PUT repos/Ylsssq926/StarBridge/branches/main/protection` 传 `{"required_status_checks":null,"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null,"allow_force_pushes":false,"allow_deletions":false}`；回退：同路径 `DELETE`；查看：同路径 `GET` |
 | 门禁怎么跑 | 只有 `.github/workflows/product-gates.yml` 是我们自己的门：`backend` / `frontend` 在每个分支都跑；`sync-integrity`（补丁重放+覆盖校验）**只在 `dev` 跑**，因为 `main` 是根提交快照、没有上游祖先，series 模型对它不成立（实测 main 上会导出 1 patch / 2703 文件而必然报错）；上游 `ci.yml` 的 `CI` 也会跑，两边互补。它的 push 触发分支是 **`main` / `dev`**；手动触发：`gh workflow run product-gates.yml --repo Ylsssq926/StarBridge --ref <分支>`（注意用**文件名**不是显示名，并显式给 `--repo`，否则 `gh` 会解析到 `origin`） |
 | 上游那 5 条发布类工作流已禁用 | `Publish Docker image (Multi-arch)`、`Publish Docker image (manual branch)`、`Build Electron App`、`Release (Linux, macOS, Windows)`、`Sync Release to GitCode` 都继承自上游，在 tag 或手动触发时会尝试用**本仓**的 secrets 推镜像 / 发 release。我们不用它们（成品走 `docker save` 的 tar，见 `docs/DEPLOY.md`），2026-10-26 已用 `gh api -X PUT repos/Ylsssq926/StarBridge/actions/workflows/<id>/disable` 全部置为 `disabled_manually`，实测复核 5 条全为 disabled、我们自己的三条仍 active。**恢复**用同路径的 `/enable`。文件仍留在树里（不扩大重放冲突面），但 GitHub 不执行；注意它们占着 tag 触发的"坑位"，如果哪天启用了再打 tag，会立刻跑 |

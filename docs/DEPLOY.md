@@ -13,10 +13,10 @@
 
 ```bash
 # 在开发机（装了 Go 1.26+ / Bun 1.4+ / Docker）
-./scripts/product.sh image                                  # 产物：new-api-daily-limit:0.17.0 等 4 个 tag
-docker save new-api-daily-limit:0.17.0 -o newapi-0.17.0.tar
+./scripts/product.sh image                                  # 产物：new-api-daily-limit:0.18.0 等 4 个 tag
+docker save new-api-daily-limit:0.18.0 -o newapi-0.18.0.tar
 # 在服务器
-docker load -i newapi-0.17.0.tar
+docker load -i newapi-0.18.0.tar
 ```
 
 **B. 在服务器上构建**：装好 Go / Bun 后同样执行 `./scripts/product.sh image`。适合不方便传镜像的场景，
@@ -58,6 +58,8 @@ docker compose -f docker-compose.poc.yml up -d
 
 - 反代 → `127.0.0.1:3800`
 - 旁路控制台（AIClient2API）默认只绑 `127.0.0.1:3100`，**不要**直接开公网
+- AIClient2API 3.6.5+ 把插件信任密钥放在 `/app/.private`。compose 已挂载
+  `./data/aiclient2api/private`；在 Linux 上先 `mkdir -m 700` 并纳入备份，否则重建容器会丢插件批准
 - 用了反代要按 `docs/authentication.md` 的「可信代理与 IP 限流」配可信代理，否则客户端 IP 会记成反代 IP
 
 一台机器只跑一套：compose 里的 `container_name` 是固定的（`new-api-poc` / `new-api-poc-postgres` …）。
