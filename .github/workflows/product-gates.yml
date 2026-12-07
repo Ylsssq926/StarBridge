@@ -39,8 +39,12 @@ jobs:
           mkdir -p web/dist
           touch web/dist/index.html
           go build ./...
-      - name: Build relaykit module
-        run: cd relaykit && GOWORK=off go build ./...
+      - name: Build and test independent modules
+        run: |
+          for module in relaykit tokenkit pluginkit imgkit; do
+            echo "==> $module"
+            (cd "$module" && GOWORK=off go build ./... && GOWORK=off go test ./... -count=1)
+          done
       - name: Daily limit unit tests
         run: go test ./common -run Daily -count=1
       - name: Channel selection unit tests

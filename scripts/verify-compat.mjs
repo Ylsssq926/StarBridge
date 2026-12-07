@@ -141,12 +141,12 @@ async function main() {
   record('images generations on openai channel', images.status === 200, `status=${images.status} ${(images.message || 'ok').slice(0, 60)}`);
 
   const unknown = await relay('/v1/chat/completions', key, { model: 'model-nobody-serves', messages: [] });
-  // Upstream semantics: no candidate channel is 503, and must stay distinct
-  // from the daily cap's 429.
+  // A model absent from every eligible group is 404. A configured model with no
+  // usable channel stays 503, and both remain distinct from the daily cap's 429.
   record(
-    'unknown model is 503 not 429',
-    unknown.status === 503 && /no available channel/i.test(unknown.message),
-    `status=${unknown.status} ${(unknown.message || unknown.code).slice(0, 70)}`,
+    'unknown model is 404 model_not_found',
+    unknown.status === 404 && unknown.code === 'model_not_found',
+    `status=${unknown.status} ${unknown.code} ${(unknown.message || '').slice(0, 60)}`,
   );
 
   const badAuth = await relay('/v1/chat/completions', 'not-a-real-token', { model: MODEL, messages: [] });

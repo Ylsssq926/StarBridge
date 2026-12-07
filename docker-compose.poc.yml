@@ -63,7 +63,7 @@ services:
       retries: 5
 
   aiclient2api:
-    image: ${AICLIENT2API_IMAGE:-justlikemaki/aiclient-2-api:latest}
+    image: ${AICLIENT2API_IMAGE:-justlikemaki/aiclient-2-api:3.8.1}
     container_name: aiclient2api-poc
     restart: unless-stopped
     ports:
@@ -77,6 +77,8 @@ services:
     volumes:
       - ./data/aiclient2api/configs:/app/configs
       - ./data/aiclient2api/plugins:/app/src/plugins-user
+      # v3.6.5+ plugin-trust signing key; without this mount, approvals vanish on recreate.
+      - ./data/aiclient2api/private:/app/.private
     environment:
       - TZ=Asia/Shanghai
       - ARGS=

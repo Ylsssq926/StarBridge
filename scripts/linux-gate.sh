@@ -44,8 +44,11 @@ export CGO_ENABLED=0
 git config --global --add safe.directory /repo
 echo "go: $(go version)"
 go build ./...
-(cd relaykit && GOWORK=off go build ./...)
-echo "GO_BUILD_OK_LINUX (main + relaykit)"
+for module in relaykit tokenkit pluginkit imgkit; do
+  echo "==> $module"
+  (cd "$module" && GOWORK=off go build ./... && GOWORK=off go test ./... -count=1)
+done
+echo "GO_BUILD_OK_LINUX (main + independent modules)"
 go test ./common -run Daily -count=1
 go test ./model -run "Daily|FilterCandidate|TaskPlugin" -count=1
 go test ./service -run "TestSettle_|TestTaskBilling|TestLogTaskConsumption|TestRecalculate" -count=1

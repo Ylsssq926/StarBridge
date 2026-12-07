@@ -123,8 +123,8 @@ const priced = await api('/api/option/', {
 record('model price configured', priced.json.success === true, 'option=ModelPrice');
 
 // Channel selection reads from the channel cache, which syncs periodically: a
-// request issued immediately after creating a channel gets 503 model_not_found
-// (measured earlier: 503 at once, 200 after ~7s). Wait past one sync cycle.
+// request issued immediately after creating a channel may see no candidate
+// until the cache catches up. Wait past one sync cycle.
 await new Promise((r) => setTimeout(r, 12000));
 
 const first = await relay(modelName);
