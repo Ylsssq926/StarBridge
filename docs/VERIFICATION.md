@@ -904,3 +904,30 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 
 首次生产 smoke 在功能断言全部通过后，因 harness 错查 `channels.deleted_at`（该表无此列）退出；这是验证脚本缺陷，
 不是产品故障。修正断言后完整重跑 15/15，并以独立数据库查询确认清理结果。
+
+## 43. 跟进 upstream/main（28 个新提交）与 0.18.0（2026-12-07）
+
+旧基线 `6627f0e3` 之后，`upstream/main` 新增 **28 个提交、193 个文件**（`+11619/−5970`）。
+本轮固定到 `6e40d9a639ff048ac4e0ac6634b724a8c16215cb`，106 个既有补丁全部重放；吸收上游的
+插件路由开关、Responses→Claude 转换、模型广场排序、Claude 流式重试策略、Gemini finish/audio
+计费修复、订阅结算封顶、Redis 499 与页脚 HTML 消毒等改动。
+
+| 事项 | 实际命令与结果 |
+|---|---|
+| 重放与冲突 | `drill upstream/main` 在 patch 0001 停在 `service/channel_select.go` 和 `i18n/keys.go`；patch 0011 再停 `channel_select.go`，patch 0081 再停 `i18n/keys.go`。最终全部落地，冲突只涉及这两个文件 |
+| 冲突语义 | 上游把 auto 分组选路改成 `candidate/groupErr`，并将模型未配置改为 404、已配置但无候选渠道保持 503。日预算 sentinel 继续在该控制流中回落/耗尽；`i18n/keys.go` 取双方键并集 |
+| 适配回归 | 在现有 `service/channel_select_auto_groups_test.go` 增加两项：第一组日限额耗尽时继续选第二组；所有组耗尽时返回 `ErrChannelDailyTokenLimit`，不退化成 503/404 |
+| 独立模块 | `relaykit`、`tokenkit`、新拆出的 `pluginkit`、`imgkit` 均执行 `GOWORK=off go build ./...`；前三者另跑 `GOWORK=off go test ./...`，全部通过。Linux 门禁和 Product Gates 已纳入这四个模块 |
+| 后端全量 | 三组覆盖根模块全部包：基础包与 `pkg/.../setting/...`；`controller/model/router/service`；`relay/...`。全部通过，`relaykit`/`tokenkit`/`pluginkit`/`imgkit` 另测 |
+| 前端类型 | `bun run typecheck`：**1,511 个文件无类型错误**（`bun check -b`） |
+| 前端全量 | `bun run test --maxWorkers=1`：**240 个文件 / 2,942 项全部通过**（2,123.90s）；包含上游新增插件路由测试与我方日预算测试 |
+| 七语言 locale | `LOCALE_KEYS_OK`：**7,857 keys x 7**，无 missing/extra |
+| 三库矩阵 | 真实 MySQL **8.4.13** 与 PostgreSQL **16.15**（SQLite 由完整 model 套件覆盖）。按官方测试设计逐测试进程运行 16 项 DSN 相关用例：认证缓存、渠道优先级、预设、渠道标签、JSON 列、迁移稳定性、任务插件、prefill/token 迁移、请求策略、审计索引、未完成任务、任务私有数据、会话迁移，全部通过 |
+| 三库方法修正 | 把整个 `model` 套件同时挂两个外部 DSN 并不可作为矩阵结论：测试共享全局 DB，前序用例关闭连接会让后续 MySQL/PostgreSQL 子测试出现 `driver: bad connection`。改为逐测试进程执行，避免假绿与假红；没有把全量套件的失败当产品缺陷 |
+| RT 导入器 | `scripts/import-antigravity-rt.mjs` 用假 RT 验证：行文本与 JSON 输入、SHA-256 去重、重复导入幂等、`config.json` 中 provider 路由合并、现有配置字段保留、dry-run 不落盘 |
+| 旁路池格式 | 用 AIClient2API **3.8.1**（`/app/VERSION=3.8.1`）加载导入器生成的凭据/池：日志确认 `gemini-antigravity` 注册、池加载、节点主动刷新；假 RT 返回预期的 `invalid_grant`。同时发现并修复默认 provider 列表不含 Antigravity 的路由问题 |
+| 旁路启动 | 独立 3.8.1 容器带 `configs`、`plugins`、`/app/.private` 三挂载启动，health=healthy；`/app/.private` 可写持久挂载；现有部署无自定义用户插件，迁移面小 |
+| 0.18.0 镜像 | `scripts/build-image.sh` 成功；`new-api-daily-limit:0.18.0` 与 `starbridge-gateway:0.18.0` 指向同一镜像 `sha256:ea52614c4ddf538b4202969ea59ae88988d6fb7f2f1d94ce02d40683c02451a7`，amd64/linux，316,166,207 bytes |
+| 本地端到端 | 独立 project `starbridge-018`，网关 0.18.0 + AIClient2API 3.8.1 + 全新 Postgres/Redis：日预算 **38/38**、协议兼容 **8/8**（未知模型 404 已实测）、可观测性 **17/17**、渠道类型 **17/17**（mock 可路由类型限额 **13/13**）、无 Redis 的 SQLite 最小部署 **10/10** |
+| 清理边界 | 四个 harness 会留下各自验证用的 `ModelPrice` 条目，但不影响渠道/令牌自清理；本次临时栈在验收后整体 `down -v` 并删除目录，未污染生产。后续若复用同一栈，可手工清空 `ModelPrice` |
+| 尚未验证 | 没有真实 Antigravity RT，因此“真实账号刷新、模型列表、流式/图片请求”仍未证明；AIClient 的 TOS/401 自动清理仍需真实账号数据；商业中转的 ToS/封号风险未改变 |

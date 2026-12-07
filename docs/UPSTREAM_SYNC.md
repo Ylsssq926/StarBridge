@@ -127,6 +127,12 @@ git diff --check
 > 与 `typecheck FAILED`（真实类型错误）。只想量冲突面时用 `SKIP_TYPECHECK=1` 明确跳过，别把它当"验过了"。
 > 阻塞本身已消除：本机升到 bun 1.4.4 后 `bun check -b` 在 rc.47 树上实测跑绿（`docs/VERIFICATION.md` §20）。
 > `apply` 现在接受任意 ref（`./scripts/upstream-sync.sh apply upstream/main` → 目录名里的斜杠会被换成连字符）。
+>
+> 2026-12-07 跟到 `6e40d9a63` 时热点换了：28 个上游提交、29 个重叠文件，真正冲突只有
+> `i18n/keys.go` 和 `service/channel_select.go`，但后者在 patch 0001 与 0011 各停一次。原因是上游把
+> auto 分组选路改成 `candidate/groupErr`，并新增“模型未配置 404 / 已配置无候选 503”的区分；
+> 正确做法是把日预算 sentinel 放回新控制流，而不是保留旧的 `break` 结构。`pluginkit` 和 `imgkit`
+> 是上游新拆出的独立 Go 模块，重放后仍需 `GOWORK=off` 单独构建测试。
 
 - `common/channel_daily_limit.go`：多指标计数（tokens / requests）与 Redis 不可用时的回退
 - `dto/channel_constraints.go`：上游可能新增 `ChannelFilterKind`
