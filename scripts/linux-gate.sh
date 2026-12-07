@@ -37,15 +37,26 @@ echo "NODE_CHECK_OK_LINUX: $(ls scripts/*.mjs | wc -l) harnesses"
 
 if [ "${SKIP_GO:-0}" != "1" ]; then
   echo "==> mounting $ROOT into $GO_IMAGE"
-  docker run --rm -v "$ROOT:/repo" -w /repo "$GO_IMAGE" bash -c '
+  # The container has no access to the host's go env file or module cache.
+  # Pass an explicitly configured proxy/sumdb through; otherwise a blocked
+  # proxy.golang.org looks like a hung build with no output.
+  GO_DOCKER_ENV=()
+  for name in GOPROXY GOSUMDB GOPRIVATE; do
+    value="${!name:-}"
+    if [ -n "$value" ]; then GO_DOCKER_ENV+=(-e "$name=$value"); fi
+  done
+  docker run --rm -v "$ROOT:/repo" -w /repo "${GO_DOCKER_ENV[@]}" "$GO_IMAGE" bash -c '
 set -e
 export PATH=/usr/local/go/bin:$PATH
 export CGO_ENABLED=0
 git config --global --add safe.directory /repo
 echo "go: $(go version)"
 go build ./...
-(cd relaykit && GOWORK=off go build ./...)
-echo "GO_BUILD_OK_LINUX (main + relaykit)"
+for module in relaykit tokenkit pluginkit imgkit; do
+  echo "==> $module"
+  (cd "$module" && GOWORK=off go build ./... && GOWORK=off go test ./... -count=1)
+done
+echo "GO_BUILD_OK_LINUX (main + independent modules)"
 go test ./common -run Daily -count=1
 go test ./model -run "Daily|FilterCandidate|TaskPlugin" -count=1
 go test ./service -run "TestSettle_|TestTaskBilling|TestLogTaskConsumption|TestRecalculate" -count=1

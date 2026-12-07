@@ -830,17 +830,18 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 | 回滚资产 | 保留 `new-api-daily-limit:0.15.0` 镜像、`.env.pre-0.16.0`、即时 DB 备份；回滚=改回 `NEW_API_IMAGE` + `up -d new-api`（不带 `-v`） |
 | 这一段不证明的事 | 没有跑 `go test ./...` 全量（只跑定向）；上游插件市场/moego alpha.3/价格审核没有真实账号/Key 实测；生产冒烟只覆盖请求/每 key 限额/用量/探测主链路，未覆盖 429 冷却/外部状态/恢复上限（本地 harness 有覆盖）；真实账号与厂商 Key 仍未验证 |
 
-## 42. 跟进最新 upstream/main（29 个新提交）与 0.17.0（2026-11-25）
+## 42. 跟进最新 upstream/main（29 个新提交）与 0.17.0（2026-11-25–26）
 
 旧基线 `b388140ac` 之后，`upstream/main` 新增 **29 个提交、136 个文件**（`+6344/−1383`）。
-本轮固定到 `6627f0e3f37c002564b630a73e5afb0d28a92d3b`，重放 **103/103** 个自有提交；上游缓存、
+本轮固定到 `6627f0e3f37c002564b630a73e5afb0d28a92d3b`，初轮重放 **103/103** 个自有提交，
+自审修复与证据补录后形成最终 **105/105** 个补丁；上游缓存、
 插件市场与请求插件行为保留，StarBridge 的渠道/用户/分组日预算、每 key 预算/RPM/冷却/亲和、
 有界自动恢复和外部 key 状态契约保留。七语言 locale 冲突按 key 取并集，校验结果为
 `LOCALE_KEYS_OK 7834 keys x 7`。
 
 | 事项 | 实际命令与结果 |
 |---|---|
-| 重放与基线 | `upstream-sync.sh drill upstream/main` 导出 103 个补丁，在 `../new-api-upstream-main` 用 `git am -3` 重放；`git merge-base --is-ancestor 6627f0e3 HEAD` 通过，`base..HEAD` 为 103 个提交。同步脚本的 `UPSTREAM_BASE` 已抬到完整 SHA |
+| 重放与基线 | `upstream-sync.sh drill upstream/main` 初轮导出 103 个补丁并用 `git am -3` 重放；自审后补成最终 105 个补丁、129 个功能文件。最终干净重放树与 dev 树均为 `dd4f542419c330142b5cb8841bb17d970afd7b8a`，`export-series` 校验 `commits == series` 通过。同步脚本的 `UPSTREAM_BASE` 已抬到完整 SHA |
 | 独立模块 | `relaykit/` 与 `tokenkit/` 分别执行 `GOWORK=off go build ./...`、`GOWORK=off go test ./... -count=1`，全部通过 |
 | 后端全量回归 | 用三组覆盖 `go list ./...` 的全部包：① `GOMAXPROCS=2 go test -p 1 ./ ./common/... ./constant ./dto ./e2e ./i18n ./logger ./middleware ./oauth ./pkg/... ./plugins ./setting/... ./types -count=1 -timeout=8m`；② 同参数跑 `./controller ./model ./router ./service/...`；③ 同参数跑 `./relay/...`。三组全部通过，不是只跑定向用例 |
 | 最终后端复验 | 审查后又跑 `GOMAXPROCS=2 go test -p 1 ./logger ./middleware ./service ./model -count=1 -timeout=8m`，全部通过；根模块、`relaykit`、`tokenkit` 的 `go build ./...` 全部通过 |
@@ -886,5 +887,49 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 全新卷后完成上述验证。Windows Git Bash 曾把 `SQLITE_PATH=/data/...` 改写成宿主机路径，使用
 `MSYS_NO_PATHCONV=1` 后最小部署通过；这是本地命令环境问题，不是镜像缺陷。
 
-仍未验证：真实 Kiro/Antigravity 账号、真实国内厂商/生图 Key、真实出图；这些需要外部凭据。公开
-快照/tag/CI 与香港生产升级在发布阶段单独记录，不在本章冒充已完成。
+仍未验证：真实 Kiro/Antigravity 账号、真实国内厂商/生图 Key、真实出图；这些需要外部凭据。
+域名/TLS、支付、邮件验证/Turnstile 或邀请策略也仍未配置。
+
+### 42.3 发布、CI 与香港生产落地
+
+| 事项 | 实际结果 |
+|---|---|
+| 公开快照与 tag | `publish-snapshot.sh` 普通 fast-forward 发布：`starbridge/main=418754cf2d6e0b8b8c200fda9e16e33725271fc1`，父提交 `11cf494eb`；annotated tag `starbridge-0.17.0` 指向该快照提交。未强推，未推送 `origin`/`upstream` |
+| Release 与 CI | GitHub Release `starbridge-0.17.0` 已创建；Product Gates run **45745719559** 对快照 SHA 运行，frontend/backend 均 success，sync-integrity 按快照线设计 skipped |
+| 生产升级 | 香港 `43.132.228.195` 原地升级 `new-api-daily-limit:0.17.0`，仅重建 new-api；PG/Redis/AIClient2API 保持原 uptime。容器 healthy，`/api/status` 返回 `version=0.17.0`，`setup=true` |
+| 回滚资产 | 升级前即时备份 `backups/pre-upgrade-0.17.0-20261126-105855.sql.gz`：72,591 bytes、258 statements，`sudo gzip -t` 与解压复验通过；保留 `.env.pre-0.17.0` 与 0.16.0 镜像。`.env` 只更新镜像版本 |
+| 生产冒烟 | 独立 mock 上执行最小自清理 smoke：**15/15**。版本/setup/登录、临时价格、双 key 渠道、每 key 请求限额、两次 200、第三次 429 `channel:key_daily_limit_exceeded`、用量 2、单 key 探测、渠道/令牌/价格精确恢复全部通过 |
+| 独立清理核查 | 直接查生产 Postgres：`users=1`、root `1:100`、`channels=0`、live tokens `0`、临时渠道 0、临时 active token 0、`ModelPrice={}`。两个临时脚本、mock 日志/pid 已删除，3999 端口关闭 |
+| 本地清理 | 本轮 `starbridge-017-*` 五个容器、两个临时卷、一个临时网络、override/smoke 临时文件已删除；保留 0.17.0 镜像。`git worktree list` 只剩主工作树 |
+
+首次生产 smoke 在功能断言全部通过后，因 harness 错查 `channels.deleted_at`（该表无此列）退出；这是验证脚本缺陷，
+不是产品故障。修正断言后完整重跑 15/15，并以独立数据库查询确认清理结果。
+
+## 43. 跟进 upstream/main（28 个新提交）与 0.18.0（2026-12-07）
+
+旧基线 `6627f0e3` 之后，`upstream/main` 新增 **28 个提交、193 个文件**（`+11619/−5970`）。
+本轮固定到 `6e40d9a639ff048ac4e0ac6634b724a8c16215cb`，106 个既有补丁全部重放；吸收上游的
+插件路由开关、Responses→Claude 转换、模型广场排序、Claude 流式重试策略、Gemini finish/audio
+计费修复、订阅结算封顶、Redis 499 与页脚 HTML 消毒等改动。
+
+| 事项 | 实际命令与结果 |
+|---|---|
+| 重放与冲突 | `drill upstream/main` 在 patch 0001 停在 `service/channel_select.go` 和 `i18n/keys.go`；patch 0011 再停 `channel_select.go`，patch 0081 再停 `i18n/keys.go`。最终全部落地，冲突只涉及这两个文件 |
+| 冲突语义 | 上游把 auto 分组选路改成 `candidate/groupErr`，并将模型未配置改为 404、已配置但无候选渠道保持 503。日预算 sentinel 继续在该控制流中回落/耗尽；`i18n/keys.go` 取双方键并集 |
+| 适配回归 | 在现有 `service/channel_select_auto_groups_test.go` 增加两项：第一组日限额耗尽时继续选第二组；所有组耗尽时返回 `ErrChannelDailyTokenLimit`，不退化成 503/404 |
+| 独立模块 | `relaykit`、`tokenkit`、新拆出的 `pluginkit`、`imgkit` 均执行 `GOWORK=off go build ./...`；前三者另跑 `GOWORK=off go test ./...`，全部通过。Linux 门禁和 Product Gates 已纳入这四个模块 |
+| 后端全量 | 三组覆盖根模块全部包：基础包与 `pkg/.../setting/...`；`controller/model/router/service`；`relay/...`。全部通过，`relaykit`/`tokenkit`/`pluginkit`/`imgkit` 另测 |
+| 前端类型 | `bun run typecheck`：**1,511 个文件无类型错误**（`bun check -b`） |
+| 前端全量 | `bun run test --maxWorkers=1`：**240 个文件 / 2,942 项全部通过**（2,123.90s）；包含上游新增插件路由测试与我方日预算测试 |
+| 七语言 locale | `LOCALE_KEYS_OK`：**7,857 keys x 7**，无 missing/extra |
+| 三库矩阵 | 真实 MySQL **8.4.13** 与 PostgreSQL **16.15**（SQLite 由完整 model 套件覆盖）。按官方测试设计逐测试进程运行 16 项 DSN 相关用例：认证缓存、渠道优先级、预设、渠道标签、JSON 列、迁移稳定性、任务插件、prefill/token 迁移、请求策略、审计索引、未完成任务、任务私有数据、会话迁移，全部通过 |
+| 三库方法修正 | 把整个 `model` 套件同时挂两个外部 DSN 并不可作为矩阵结论：测试共享全局 DB，前序用例关闭连接会让后续 MySQL/PostgreSQL 子测试出现 `driver: bad connection`。改为逐测试进程执行，避免假绿与假红；没有把全量套件的失败当产品缺陷 |
+| 本地 Linux 门禁 | Node/shell 层通过（8 个 harness 的 `node --check`）；Go 阶段在 Docker Desktop 的 F: bind mount 上卡在 futex，`go build` 未产出。未把它冒充为 Linux 通过；真实 Linux 构建/测试由 GitHub hosted runner 的 Product Gates 承担 |
+| RT 导入器 | `scripts/import-antigravity-rt.mjs` 用假 RT 验证：行文本与 JSON 输入、SHA-256 去重、重复导入幂等、`config.json` 中 provider 路由合并、现有配置字段保留、dry-run 不落盘 |
+| 旁路池格式 | 用 AIClient2API **3.8.1**（`/app/VERSION=3.8.1`）加载导入器生成的凭据/池：日志确认 `gemini-antigravity` 注册、池加载、节点主动刷新；假 RT 返回预期的 `invalid_grant`。同时发现并修复默认 provider 列表不含 Antigravity 的路由问题 |
+| 旁路启动 | 独立 3.8.1 容器带 `configs`、`plugins`、`/app/.private` 三挂载启动，health=healthy；`/app/.private` 可写持久挂载；现有部署无自定义用户插件，迁移面小 |
+| 0.18.0 镜像 | `scripts/build-image.sh` 成功；`new-api-daily-limit:0.18.0` 与 `starbridge-gateway:0.18.0` 指向同一镜像 `sha256:ea52614c4ddf538b4202969ea59ae88988d6fb7f2f1d94ce02d40683c02451a7`，amd64/linux，316,166,207 bytes |
+| 本地端到端 | 独立 project `starbridge-018`，网关 0.18.0 + AIClient2API 3.8.1 + 全新 Postgres/Redis：日预算 **38/38**、协议兼容 **8/8**（未知模型 404 已实测）、可观测性 **17/17**、渠道类型 **17/17**（mock 可路由类型限额 **13/13**）、无 Redis 的 SQLite 最小部署 **10/10** |
+| 清理边界 | 四个 harness 会留下各自验证用的 `ModelPrice` 条目，但不影响渠道/令牌自清理；本次临时栈在验收后整体 `down -v` 并删除目录，未污染生产。后续若复用同一栈，可手工清空 `ModelPrice` |
+| 最终系列 | **112 patches / 131 functional files**，`export-series` 的 `commits == series` 通过；在 `upstream/main@6e40d9a63` 上最终干净重放，replay tree 与 dev tree 一致 |
+| 尚未验证 | 没有真实 Antigravity RT，因此“真实账号刷新、模型列表、流式/图片请求”仍未证明；AIClient 的 TOS/401 自动清理仍需真实账号数据；商业中转的 ToS/封号风险未改变 |

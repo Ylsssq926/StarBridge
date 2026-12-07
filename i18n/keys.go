@@ -31,6 +31,7 @@ const (
 	MsgDistributorInvalidPlayground                = "distributor.invalid_playground_request"
 	MsgDistributorGroupAccessDenied                = "distributor.group_access_denied"
 	MsgDistributorGetChannelFailed                 = "distributor.get_channel_failed"
+	MsgDistributorModelNotFound                    = "distributor.model_not_found"
 	MsgDistributorNoAvailableChannel               = "distributor.no_available_channel"
 	MsgDistributorNoAvailableChannelTaskPlugin     = "distributor.no_available_channel_task_plugin"
 	MsgDistributorChannelDailyTokenLimitExceeded   = "distributor.channel_daily_token_limit_exceeded"
