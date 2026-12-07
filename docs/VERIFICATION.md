@@ -930,6 +930,10 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 | 旁路启动 | 独立 3.8.1 容器带 `configs`、`plugins`、`/app/.private` 三挂载启动，health=healthy；`/app/.private` 可写持久挂载；现有部署无自定义用户插件，迁移面小 |
 | 0.18.0 镜像 | `scripts/build-image.sh` 成功；`new-api-daily-limit:0.18.0` 与 `starbridge-gateway:0.18.0` 指向同一镜像 `sha256:ea52614c4ddf538b4202969ea59ae88988d6fb7f2f1d94ce02d40683c02451a7`，amd64/linux，316,166,207 bytes |
 | 0.18.1 镜像 | 去掉误引的 `imgkit` 门禁后重建：`new-api-daily-limit:0.18.1` 与 `starbridge-gateway:0.18.1` 指向 `sha256:0795ed6a5c109b030147c939b01db2b3275002c3272d711c002568dd7e803191`，316,166,210 bytes；容器内 `/new-api --version` 与独立启动后的 `/api/status` 均自报 0.18.1 |
+| 0.18.1 发布 | 普通 fast-forward 快照 `starbridge/main=48177fed2fd36e413b2fcb87a1a7ccbba1872a30`（父 `dc8b91df9`），tag `starbridge-0.18.1`，Release 已创建；0.18.0 tag 不移动 |
+| 0.18.1 CI | Product Gates run **47854085362** 对快照 SHA 运行：frontend success、backend success、sync-integrity 按快照线设计 skipped |
+| 0.18.1 生产 | 香港网关升级 `new-api-daily-limit:0.18.1`，仅重建 new-api；侧车升级 AIClient2API **3.8.1**（`/app/VERSION=3.8.1`、`/app/.private` 0700、UI 200）。PG/Redis 未重建 |
+| 0.18.1 生产冒烟 | 自清理 smoke **12/12**：版本/setup/登录、临时价格、双 key 渠道、两次 200、第三次 429 `channel:key_daily_limit_exceeded`、用量 2、临时渠道/令牌/价格精确恢复。独立 DB 核查 `users=1 / channels=0 / live_tokens=0 / ModelPrice={} / root=1:100` |
 | 本地端到端 | 独立 project `starbridge-018`，网关 0.18.0 + AIClient2API 3.8.1 + 全新 Postgres/Redis：日预算 **38/38**、协议兼容 **8/8**（未知模型 404 已实测）、可观测性 **17/17**、渠道类型 **17/17**（mock 可路由类型限额 **13/13**）、无 Redis 的 SQLite 最小部署 **10/10** |
 | 清理边界 | 四个 harness 会留下各自验证用的 `ModelPrice` 条目，但不影响渠道/令牌自清理；本次临时栈在验收后整体 `down -v` 并删除目录，未污染生产。后续若复用同一栈，可手工清空 `ModelPrice` |
 | 最终系列 | **113 patches / 131 functional files**，`export-series` 的 `commits == series` 通过；在 `upstream/main@6e40d9a63` 上最终干净重放，replay tree 与 dev tree 一致 |
