@@ -127,3 +127,63 @@ func TestCacheGetRandomSatisfiedChannelUsesTokenAutoGroupsWhenGlobalAutoIsEmpty(
 	assert.Equal(t, "default", selectedGroup)
 	assert.Equal(t, "default", common.GetContextKeyString(ctx, constant.ContextKeyAutoGroup))
 }
+
+func TestCacheGetRandomSatisfiedChannelHonorsDailyLimitAcrossAutoGroups(t *testing.T) {
+	oldRedisEnabled, oldRDB := common.RedisEnabled, common.RDB
+	common.RedisEnabled, common.RDB = false, nil
+	t.Cleanup(func() {
+		common.RedisEnabled, common.RDB = oldRedisEnabled, oldRDB
+	})
+
+	newParam := func(modelName string) *RetryParam {
+		gin.SetMode(gin.TestMode)
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		common.SetContextKey(ctx, constant.ContextKeyUserGroup, "default")
+		common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
+		common.SetContextKey(ctx, constant.ContextKeyTokenCrossGroupRetry, true)
+		retry := 0
+		return &RetryParam{
+			Ctx:         ctx,
+			TokenGroup:  "auto",
+			ModelName:   modelName,
+			RequestPath: "/v1/chat/completions",
+			Retry:       &retry,
+		}
+	}
+	setDailyLimit := func(t *testing.T, db *gorm.DB, channelID int) {
+		t.Helper()
+		require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", channelID).
+			Update("setting", `{"daily_token_limit":5}`).Error)
+		require.NoError(t, common.IncreaseChannelDailyTokenUsage(channelID, 5))
+	}
+
+	t.Run("falls through to a group that still has budget", func(t *testing.T) {
+		db := setupChannelSelectAutoGroupsTest(t)
+		const modelName = "auto-groups-daily-limit-fallback"
+		createChannelSelectAutoGroupsChannel(t, db, 2201, "vip", modelName)
+		createChannelSelectAutoGroupsChannel(t, db, 2202, "default", modelName)
+		setDailyLimit(t, db, 2201)
+		model.InitChannelCache()
+
+		channel, selectedGroup, err := CacheGetRandomSatisfiedChannel(newParam(modelName))
+		require.NoError(t, err)
+		require.NotNil(t, channel)
+		assert.Equal(t, 2202, channel.Id)
+		assert.Equal(t, "default", selectedGroup)
+	})
+
+	t.Run("returns the daily limit sentinel when every group is exhausted", func(t *testing.T) {
+		db := setupChannelSelectAutoGroupsTest(t)
+		const modelName = "auto-groups-all-daily-limited"
+		createChannelSelectAutoGroupsChannel(t, db, 2203, "vip", modelName)
+		createChannelSelectAutoGroupsChannel(t, db, 2204, "default", modelName)
+		setDailyLimit(t, db, 2203)
+		setDailyLimit(t, db, 2204)
+		model.InitChannelCache()
+
+		channel, selectedGroup, err := CacheGetRandomSatisfiedChannel(newParam(modelName))
+		require.ErrorIs(t, err, model.ErrChannelDailyTokenLimit)
+		assert.Nil(t, channel)
+		assert.Equal(t, "auto", selectedGroup)
+	})
+}
