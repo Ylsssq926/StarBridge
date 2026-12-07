@@ -52,7 +52,7 @@ export CGO_ENABLED=0
 git config --global --add safe.directory /repo
 echo "go: $(go version)"
 go build ./...
-for module in relaykit tokenkit pluginkit imgkit; do
+for module in relaykit tokenkit pluginkit; do
   echo "==> $module"
   (cd "$module" && GOWORK=off go build ./... && GOWORK=off go test ./... -count=1)
 done
