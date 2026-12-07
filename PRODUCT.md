@@ -54,7 +54,7 @@
 
 0.18.1 已通过普通快照发布到 `starbridge/main`（`48177fed2`），tag 为 `starbridge-0.18.1`，GitHub Release 与 Product Gates run 47854085362（frontend/backend success）已完成。0.18.0 的 tag 因发布门禁误引本机未跟踪 `imgkit/` 而未发布、未部署，tag 保持不可变，由 0.18.1 取代。
 
-香港生产已升级网关 0.18.1 和侧车 AIClient2API 3.8.1；PG/Redis 未重建。生产冒烟 **12/12**，临时渠道、令牌与价格经独立数据库查询确认清理，`ModelPrice={}`；回滚备份、0.17.0 镜像、`.env.pre-0.18.0` 与侧车旧镜像保留。
+香港生产已升级网关 0.18.1 和侧车 AIClient2API 3.8.1；PG/Redis 未重建。生产冒烟 **12/12**，临时渠道、令牌与价格经独立数据库查询确认清理，`ModelPrice={}`；回滚备份、0.17.0 镜像、`.env.pre-0.18.1` 与侧车旧镜像保留。
 
 ## 每日预算的三层（0.7.0 起）
 
