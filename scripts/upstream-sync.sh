@@ -141,7 +141,7 @@ patch_files() {
 # This line is the ONLY place the baseline ref is written down: CI and the
 # operations snippets read it via `upstream-sync.sh base`. Switching base =
 # change this one line and replay the series onto the new tag.
-UPSTREAM_BASE="${UPSTREAM_BASE:-6627f0e3f37c002564b630a73e5afb0d28a92d3b}"
+UPSTREAM_BASE="${UPSTREAM_BASE:-6e40d9a639ff048ac4e0ac6634b724a8c16215cb}"
 SERIES_DIR="${SERIES_DIR:-$PATCH_DIR/series}"
 
 series_change_files() {
