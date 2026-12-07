@@ -924,10 +924,12 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 | 七语言 locale | `LOCALE_KEYS_OK`：**7,857 keys x 7**，无 missing/extra |
 | 三库矩阵 | 真实 MySQL **8.4.13** 与 PostgreSQL **16.15**（SQLite 由完整 model 套件覆盖）。按官方测试设计逐测试进程运行 16 项 DSN 相关用例：认证缓存、渠道优先级、预设、渠道标签、JSON 列、迁移稳定性、任务插件、prefill/token 迁移、请求策略、审计索引、未完成任务、任务私有数据、会话迁移，全部通过 |
 | 三库方法修正 | 把整个 `model` 套件同时挂两个外部 DSN 并不可作为矩阵结论：测试共享全局 DB，前序用例关闭连接会让后续 MySQL/PostgreSQL 子测试出现 `driver: bad connection`。改为逐测试进程执行，避免假绿与假红；没有把全量套件的失败当产品缺陷 |
+| 本地 Linux 门禁 | Node/shell 层通过（8 个 harness 的 `node --check`）；Go 阶段在 Docker Desktop 的 F: bind mount 上卡在 futex，`go build` 未产出。未把它冒充为 Linux 通过；真实 Linux 构建/测试由 GitHub hosted runner 的 Product Gates 承担 |
 | RT 导入器 | `scripts/import-antigravity-rt.mjs` 用假 RT 验证：行文本与 JSON 输入、SHA-256 去重、重复导入幂等、`config.json` 中 provider 路由合并、现有配置字段保留、dry-run 不落盘 |
 | 旁路池格式 | 用 AIClient2API **3.8.1**（`/app/VERSION=3.8.1`）加载导入器生成的凭据/池：日志确认 `gemini-antigravity` 注册、池加载、节点主动刷新；假 RT 返回预期的 `invalid_grant`。同时发现并修复默认 provider 列表不含 Antigravity 的路由问题 |
 | 旁路启动 | 独立 3.8.1 容器带 `configs`、`plugins`、`/app/.private` 三挂载启动，health=healthy；`/app/.private` 可写持久挂载；现有部署无自定义用户插件，迁移面小 |
 | 0.18.0 镜像 | `scripts/build-image.sh` 成功；`new-api-daily-limit:0.18.0` 与 `starbridge-gateway:0.18.0` 指向同一镜像 `sha256:ea52614c4ddf538b4202969ea59ae88988d6fb7f2f1d94ce02d40683c02451a7`，amd64/linux，316,166,207 bytes |
 | 本地端到端 | 独立 project `starbridge-018`，网关 0.18.0 + AIClient2API 3.8.1 + 全新 Postgres/Redis：日预算 **38/38**、协议兼容 **8/8**（未知模型 404 已实测）、可观测性 **17/17**、渠道类型 **17/17**（mock 可路由类型限额 **13/13**）、无 Redis 的 SQLite 最小部署 **10/10** |
 | 清理边界 | 四个 harness 会留下各自验证用的 `ModelPrice` 条目，但不影响渠道/令牌自清理；本次临时栈在验收后整体 `down -v` 并删除目录，未污染生产。后续若复用同一栈，可手工清空 `ModelPrice` |
+| 最终系列 | **112 patches / 131 functional files**，`export-series` 的 `commits == series` 通过；在 `upstream/main@6e40d9a63` 上最终干净重放，replay tree 与 dev tree 一致 |
 | 尚未验证 | 没有真实 Antigravity RT，因此“真实账号刷新、模型列表、流式/图片请求”仍未证明；AIClient 的 TOS/401 自动清理仍需真实账号数据；商业中转的 ToS/封号风险未改变 |
