@@ -1,4 +1,4 @@
-# 星桥 StarBridge · New API 国内模型网关（成品说明 v0.18.0 · 上游基线 upstream/main@6e40d9a63）
+# 星桥 StarBridge · New API 国内模型网关（成品说明 v0.18.1 · 上游基线 upstream/main@6e40d9a63）
 
 ## 名称与来源
 
@@ -48,9 +48,9 @@
 | `patches/series/` | **主机制**：由分支提交生成的 patch series（`git am -3` 重放） |
 | `patches/legacy/` | pre-commit 基线的手工 file patch，仅供 `USE_SERIES=0` 回退与历史对照 |
 
-已构建镜像（按上游 `upstream/main@6e40d9a63` 源码）：`new-api-daily-limit:{0.18.0,local}`，别名 `starbridge-gateway:{0.18.0,local}`（含 `LICENSE`、`NOTICE`、`THIRD-PARTY-LICENSES.md`；镜像 `sha256:ea52614c4ddf…`，amd64/linux，316,166,207 bytes）。版本 tag 不可变：内容变化必须升 `PRODUCT_VERSION`。
+已构建镜像（按上游 `upstream/main@6e40d9a63` 源码）：`new-api-daily-limit:{0.18.1,local}`，别名 `starbridge-gateway:{0.18.1,local}`（含 `LICENSE`、`NOTICE`、`THIRD-PARTY-LICENSES.md`；镜像 `sha256:0795ed6a5c10…`，amd64/linux，316,166,210 bytes）。版本 tag 不可变：内容变化必须升 `PRODUCT_VERSION`。
 
-0.18.0 镜像已在独立本地栈完成首启，`/api/status` 返回 `version=0.18.0`，管理员向导和登录通过；同栈使用 AIClient2API 3.8.1。端到端结果为日预算 **38/38**、协议兼容 **8/8**（未配置模型 404 已实测）、可观测性 **17/17**、渠道类型适配 **17/17**（mock 可路由类型限额 **13/13**）、无 Redis 的 SQLite 最小部署 **10/10**。
+0.18.0 构建已在独立本地栈完成首启和全套端到端；0.18.1 与它运行时代码相同，只修复 CI/Linux 门禁里误引未跟踪 `imgkit/` 的问题并重打版本 tag。0.18.1 镜像启动后 `/api/status` 自报 `version=0.18.1`、`setup=false`。0.18.0 构建的端到端结果为日预算 **38/38**、协议兼容 **8/8**（未配置模型 404 已实测）、可观测性 **17/17**、渠道类型适配 **17/17**（mock 可路由类型限额 **13/13**）、无 Redis 的 SQLite 最小部署 **10/10**。
 
 0.17.0 已通过普通快照发布到 `starbridge/main`（`418754cf2`），tag 为 `starbridge-0.17.0`，Product Gates run 45745719559 全绿。香港生产已原地升级并 healthy，最小生产冒烟 **15/15**，临时渠道、令牌与价格均经独立数据库查询确认清理；回滚备份、旧镜像与 `.env.pre-0.17.0` 保留。
 
@@ -150,7 +150,7 @@ docker compose -f docker-compose.poc.yml up -d
 
 ## 迭代规划
 
-详见 [docs/ITERATION_PLAN.md](docs/ITERATION_PLAN.md)。当前 v0.18.0（上游基线 `upstream/main@6e40d9a63`）已完成：
+详见 [docs/ITERATION_PLAN.md](docs/ITERATION_PLAN.md)。当前 v0.18.1（上游基线 `upstream/main@6e40d9a63`）已完成：
 
 - 上游基线重建
 - 日限额后端 + 前端 + 测试（Token 预算与请求数预算两个维度，含生图/按次计费任务）
@@ -171,7 +171,7 @@ docker compose -f docker-compose.poc.yml up -d
 - 2026-12-07 跟进 `upstream/main@6e40d9a63`（28 个上游提交、193 个文件），106 个补丁全部重放；
   吸收插件路由开关、Responses→Claude、模型广场排序、Claude/Gemini 流式与计费修复、订阅结算封顶、
   Redis 499 与页脚 HTML 消毒。冲突只在选路和 i18n 两个文件，另补自动分组日预算回归
-- 新上游拆出的 `pluginkit` / `imgkit` 与既有 `relaykit` / `tokenkit` 一并纳入独立构建和 Linux/CI 门禁
+- 新上游拆出的 `pluginkit` 与既有 `relaykit` / `tokenkit` 一并纳入独立构建和 Linux/CI 门禁
 - Antigravity 侧车模板升到 AIClient2API 3.8.1 并持久化 `/app/.private`；新增 RT 批量导入脚本，
   自动合并 `MODEL_PROVIDER`，避免“池已加载但请求不路由”
 - 本地请求错误不再进入按 key 冷却/失败计数；百炼图片 usage 与实际交付数量不一致时保留预扣；
@@ -205,7 +205,7 @@ docker compose -f docker-compose.poc.yml up -d
 - 逐上游类型：17/17 类型面板适配、13/13 个 mock 可路由类型到顶 429（含 58/59/60 旁路类型与 62/63 推理框架）；4 个已知 mock 协议缺口不冒充限额已测。
 - 前端全量 240 个文件 / 2,942 项通过，类型检查 1,511 个文件无错误。
 - 三库与首启：真实 SQLite/MySQL/PostgreSQL 回归矩阵通过；0.18.0 另在无 Redis 的全新 SQLite 容器完成首启与预算验证 10/10，Postgres 镜像栈完成 38/38 日预算验证；`/setup` 向导建出的首个账号即管理员，无需手工提权。
-- 发布门禁已落成 `.github/workflows/product-gates.yml`，并纳入 `relaykit` / `tokenkit` / `pluginkit` / `imgkit` 独立构建。
+- 发布门禁已落成 `.github/workflows/product-gates.yml`，并纳入 `relaykit` / `tokenkit` / `pluginkit` 独立构建。
 - 文档自身也过了"主张 vs 证据"审计（`docs/VERIFICATION.md` §12）：过期数字、凭记忆写的面板地图、含糊的时序说法都改成了实测值。
 
 上线后的自服务操作面板见 [docs/OPERATIONS.md](docs/OPERATIONS.md)。真实 Kiro/Antigravity 账号与真实国内厂商 Key 仍未接入，属于外部凭据依赖。
