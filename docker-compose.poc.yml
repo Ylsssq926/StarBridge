@@ -113,13 +113,32 @@ services:
     image: redis:7-alpine
     container_name: new-api-poc-redis
     restart: unless-stopped
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env - cp .env.product.example .env}"]
+    environment:
+      # Argument vectors are world-readable on the host (`ps`), and docker events
+      # replays healthcheck execs, so the password must not appear in either.
+      # It goes env -> 0600 config file -> redis-server, never on a command line.
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env - cp .env.product.example .env}
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        {
+          printf 'requirepass %s\n' "$$REDIS_PASSWORD"
+          if [ -n "$$REDIS_MAXMEMORY" ]; then
+            printf 'maxmemory %s\nmaxmemory-policy %s\n' "$$REDIS_MAXMEMORY" "$${REDIS_MAXMEMORY_POLICY:-allkeys-lru}"
+          fi
+        } > /tmp/redis.conf
+        chown redis:redis /tmp/redis.conf
+        find /data \! -user redis -exec chown redis:redis '{}' +
+        unset REDIS_PASSWORD REDIS_MAXMEMORY REDIS_MAXMEMORY_POLICY
+        exec setpriv --reuid redis --regid redis --clear-groups redis-server /tmp/redis.conf
     volumes:
       - redis_data:/data
     networks:
       - poc
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env - cp .env.product.example .env}", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --no-auth-warning ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
