@@ -179,7 +179,7 @@ cmd_verify_series() {
     echo "no series found in $SERIES_DIR; run: $0 export-series [$base]" >&2
     return 1
   fi
-  local covered want missing="" extra=""
+  local covered want missing="" extra="" restored=""
   covered="$(series_covered_files)"
   want="$(series_change_files "$base")"
   while IFS= read -r path; do
@@ -189,7 +189,16 @@ cmd_verify_series() {
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     is_functional_path "$path" || continue
-    echo "$want" | grep -qxF "$path" || extra="$extra $path"
+    echo "$want" | grep -qxF "$path" && continue
+    # The series is generated from base..HEAD, so a covered path missing from the
+    # net diff was touched by an intermediate commit and later restored. That is
+    # legitimate churn, not an integrity error — but verify the claim rather than
+    # trust it: a path that still differs is a real "outside the range" failure.
+    if git diff --quiet "$base"..HEAD -- "$path"; then
+      restored="$restored $path"
+    else
+      extra="$extra $path"
+    fi
   done <<< "$covered"
   echo "series: $SERIES_DIR ($(ls "$SERIES_DIR"/*.patch | wc -l) patches, base $base)"
   echo "functional files covered: $(echo "$covered" | grep -c .)"
@@ -201,6 +210,9 @@ cmd_verify_series() {
     echo "series contains files outside the commit range:$extra" >&2
     return 1
   fi
+  if [ -n "$restored" ]; then
+    echo "note: touched mid-series but restored to base (no net change):$restored" >&2
+  fi
   dirty=""
   while IFS= read -r path; do
     [ -n "$path" ] || continue
@@ -211,7 +223,17 @@ cmd_verify_series() {
     echo "commit them before exporting, or the series will not match the branch" >&2
     return 1
   fi
-  echo "export-series: OK (commits == series)"
+  # Check the claim before printing it: export-series regenerates one patch per
+  # commit, but verify-series can also be run against an edited series dir.
+  local patches commits
+  patches="$(ls "$SERIES_DIR"/*.patch | wc -l | tr -d '[:space:]')"
+  commits="$(git rev-list --count "$base"..HEAD)"
+  if [ "$patches" != "$commits" ]; then
+    echo "series has $patches patches but $commits commits above $base" >&2
+    echo "re-run: $0 export-series $base" >&2
+    return 1
+  fi
+  echo "export-series: OK ($patches patches == $commits commits)"
 }
 
 cmd_verify_patch() {
