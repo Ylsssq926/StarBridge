@@ -30,6 +30,10 @@ services:
     image: ${NEW_API_IMAGE:-calciumion/new-api:latest}
     container_name: new-api-poc
     restart: unless-stopped
+    # The app drains in-flight requests for SHUTDOWN_TIMEOUT_SECONDS (default 120).
+    # Docker would SIGKILL after 10s without this, cutting long SSE streams and
+    # leaving their pre-consumed quota without a settlement log.
+    stop_grace_period: 130s
     command: --log-dir /app/logs
     ports:
       # 3800 avoids the common host conflict on 3000; override with NEW_API_PORT.
