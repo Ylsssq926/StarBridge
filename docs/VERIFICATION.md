@@ -1016,3 +1016,70 @@ Product Gates backend job 增加 `go test ./relay/... -count=1`，把这类用�
 - Product Gates workflow 里"全树 lint 66 warnings / 158 errors"是旧基线口径的数字，本次实测 145 errors；
   这类写死的数字会腐烂，后续改成不给具体数值。
 
+## 45. 长期维护收口：series 校验语义、Redis 口令与生产 overlay（2026-12-08）
+
+### 45.1 verify-series：从"打印结论"改成"验证结论"
+
+撤回 GOAWAY 适配后，dev 的 sync-integrity 报了
+`series contains files outside the commit range: relay/channel/api_request_getbody_test.go`：
+0.17.0 那个补丁改过该文件，撤回后它与基线净差异为空，覆盖校验把它当成"越界"。
+
+处理（`scripts/upstream-sync.sh`）：
+
+- 被补丁改过、最终与基线一致的文件降为提示；判定前先跑
+  `git diff --quiet <base>..HEAD -- <path>`，仍然不同的照旧算越界并失败。
+- 顺手发现 `export-series: OK (commits == series)` 过去只是**无条件打印**，没有比较数量。
+  现在比较 `patches/*.patch` 数量与 `git rev-list --count base..HEAD`，不一致直接失败。
+
+负向实测（本机真实执行）：
+
+| 操作 | 结果 |
+|---|---|
+| 正常 export | `export-series: OK (N patches == N commits)`，并提示 restored 文件 |
+| 隐藏一个功能性补丁（0001） | 失败：`NOT COVERED by series: ...` |
+| 隐藏一个非功能性补丁（0116） | 失败：`series has N-1 patches but N commits` |
+| 还原后 | 通过 |
+
+Linux 门禁：dev push 后 Product Gates run `47968431028` 三 job 全绿
+（backend / frontend / sync-integrity）。
+
+### 45.2 Redis 口令不再进 argv
+
+原状：`redis-server --requirepass <pw>` 与 healthcheck `redis-cli -a <pw>` 让口令出现在
+容器 `Config.Cmd`、`docker events`，宿主 `ps` 对任意本地用户可见。
+
+改法（`docker-compose.poc.yml`）：
+
+- 口令只经环境变量进容器，写进 0600 的 `/tmp/redis.conf`，再 `setpriv` 降到 `redis` 用户启动；
+- healthcheck 用 `REDISCLI_AUTH` + `--no-auth-warning`，命令行里只有变量名；
+- 进程启动前 `unset` 口令变量，`/proc/<pid>/environ` 也不再带；
+- `REDIS_MAXMEMORY` / `REDIS_MAXMEMORY_POLICY` 由同一份配置生成，overlay 不再覆盖 `command`。
+
+本地实测（redis:7-alpine，一次性口令）：
+
+| 断言 | 结果 |
+|---|---|
+| 容器健康 | healthy |
+| `Config.Cmd` / `docker top` 搜口令 | 无命中 |
+| 无口令 `PING` | `NOAUTH` |
+| `REDISCLI_AUTH` 下 `PING` | `PONG` |
+| overlay 下 `CONFIG GET maxmemory` | `50331648`，policy `allkeys-lru` |
+| `/data` 属主 | `redis:redis` |
+
+边界：`docker inspect .Config.Env` 仍有口令（Docker API 权限等同 root），属预期层级；
+生产容器**本轮没有重建**，下次维护窗口拷贝两份 compose 后 `up -d` 才生效（会丢缓存、网关短暂重连）。
+
+### 45.3 生产 overlay 入库
+
+生产 overlay 此前只存在于服务器和交接文档。新增 `docker-compose.server.yml.example`
+（内存/CPU 上限、日志轮转、`host-gateway`、Redis 上限），真实 `docker-compose.server.yml`
+加入 `.gitignore` 保持机器本地；`docs/OPERATIONS.md` §8.2 与 `docs/DEPLOY.md` §2 已写入用法。
+
+### 45.4 决策（长期维护取向）
+
+- **0.18.0 tag 与失败 run 保留**：tag 不可变，删 tag 会破坏"发布版本可追溯"的承诺；
+  Release 0.18.1 说明里已写明 0.18.0 未发布、未部署。Actions 里那条红色是历史证据，不擦除。
+- **不发 0.18.2 热修**：本轮修复只影响 CI/harness 与下次部署的 compose，线上 0.18.1 无风险；
+  随下一次上游跟进一起发版，减少版本噪音。
+- **生产不动**：Redis 改动与 overlay 只落仓库，等维护窗口与下次发版一起上线。
+
