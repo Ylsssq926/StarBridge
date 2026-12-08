@@ -1083,3 +1083,16 @@ Linux 门禁：dev push 后 Product Gates run `47968431028` 三 job 全绿
   随下一次上游跟进一起发版，减少版本噪音。
 - **生产不动**：Redis 改动与 overlay 只落仓库，等维护窗口与下次发版一起上线。
 
+### 45.5 重启对计费的影响（经营口径）
+
+- **账本不在 Redis**：`users.quota` / `tokens.quota` / `quota_data` / `logs` 都写主库并随备份，
+  Redis 只保存日预算计数、限流窗口与缓存。丢 Redis 不会算错已发生的费用。
+- **日预算计数**：优雅停止时 Redis 按 RDB 落盘（数据卷保留），多数情况下当天计数延续；
+  强杀、删卷或 flush 才清零，且清零只放松预算保护。
+- **在途请求**：预扣是数据库写入（`service/billing.go` → `BillingSession.ReserveBeforeSubmit`），
+  失败退款走 `RefundFailedRequestBilling` → `BillingSession.Refund`，退款在 `gopool` 里异步执行，
+  属 best-effort。进程被硬杀时，极小概率出现"预扣了但没有结算日志"。
+- 因此 new-api 增加 `stop_grace_period: 130s`（大于 `SHUTDOWN_TIMEOUT_SECONDS` 默认 120）：
+  `main.go` 本来就有 SIGTERM 优雅退出，但 Docker 默认 10s 后就 SIGKILL，SSE 长流会被截断；
+  加上这个值后重建时能给在途请求留出收尾时间。维护仍选低峰窗口。
+
