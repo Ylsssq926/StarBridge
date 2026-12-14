@@ -53,6 +53,10 @@ services:
       - BATCH_UPDATE_ENABLED=false
       # Change this before exposing the service.
       - SESSION_SECRET=${SESSION_SECRET:-change-me-in-production}
+      # HTTPS-only session cookies. Both must be set together, and TRUSTED_URL must be https,
+      # otherwise the app refuses to start.
+      - SESSION_COOKIE_SECURE=${SESSION_COOKIE_SECURE:-}
+      - SESSION_COOKIE_TRUSTED_URL=${SESSION_COOKIE_TRUSTED_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
