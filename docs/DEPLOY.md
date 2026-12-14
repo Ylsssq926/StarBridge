@@ -41,6 +41,13 @@ cp .env.product.example .env
 docker compose -f docker-compose.poc.yml up -d
 ```
 
+机器还跑别的服务、需要给容器加内存/CPU 上限时，再叠 `docker-compose.server.yml`
+（从仓库的 `.example` 复制，见 `docs/OPERATIONS.md` §8.2）：
+
+```bash
+docker compose -f docker-compose.poc.yml -f docker-compose.server.yml up -d
+```
+
 实测（全新克隆 + 随机密钥 + 全新卷）：约 60–100 秒后 `new-api-poc` 变 healthy，
 `curl http://127.0.0.1:3800/api/status` 返回 `version: 0.16.0`，
 `curl http://127.0.0.1:3800/api/setup` 返回 `{"status":false,"root_init":false,"database_type":"postgres"}`

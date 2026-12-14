@@ -1,0 +1,42 @@
+# Production overlay for the PoC stack. The host also runs other services on
+# 2 vCPU / 2 GiB, so the containers get hard memory/CPU ceilings and small logs.
+#
+# Copy to docker-compose.server.yml on the server (gitignored), then:
+#   docker compose -f docker-compose.poc.yml -f docker-compose.server.yml up -d
+#
+# Sizing was measured on 2026-10-29; re-check `docker stats` before raising it.
+services:
+  new-api:
+    mem_limit: 320m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    cpus: 1.0
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+  postgres:
+    mem_limit: 256m
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50", "-c", "work_mem=4MB", "-c", "maintenance_work_mem=32MB"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+  redis:
+    mem_limit: 64m
+    # The base compose turns these into a 0600 config file. Do not override
+    # `command` here: redis-server would then get the password back on its argv.
+    environment:
+      REDIS_MAXMEMORY: 48mb
+      REDIS_MAXMEMORY_POLICY: allkeys-lru
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+  aiclient2api:
+    mem_limit: 384m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

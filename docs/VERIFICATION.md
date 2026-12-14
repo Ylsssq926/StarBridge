@@ -875,6 +875,8 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 5. **测试隔离修复**：关闭被替换的 SQLite 审计连接；路由用例清空渠道缓存并关闭跨用例的 key 亲和；
    HTTP/2 测试服务器在 GOAWAY 后保留旧连接到响应完成，避免 Windows 先收到 RST。定向复跑分别通过
    （router `-count=3`、middleware `-count=3`、GOAWAY `-count=20`）。
+   **2026-12-08 更正**：GOAWAY 那条适配已撤回，见 §44——在 `6e40d9a63` 基线下它反而让两个用例
+   在 Windows 稳定失败，且基线原版重复跑同样不稳定，所以不再保留这条私有改动。
 
 ### 42.2 自审与边界
 
@@ -930,8 +932,167 @@ doubao-seedream 模型 + 插件文档）。重点改动：provider/request 插�
 | 旁路启动 | 独立 3.8.1 容器带 `configs`、`plugins`、`/app/.private` 三挂载启动，health=healthy；`/app/.private` 可写持久挂载；现有部署无自定义用户插件，迁移面小 |
 | 0.18.0 镜像 | `scripts/build-image.sh` 成功；`new-api-daily-limit:0.18.0` 与 `starbridge-gateway:0.18.0` 指向同一镜像 `sha256:ea52614c4ddf538b4202969ea59ae88988d6fb7f2f1d94ce02d40683c02451a7`，amd64/linux，316,166,207 bytes |
 | 0.18.1 镜像 | 去掉误引的 `imgkit` 门禁后重建：`new-api-daily-limit:0.18.1` 与 `starbridge-gateway:0.18.1` 指向 `sha256:0795ed6a5c109b030147c939b01db2b3275002c3272d711c002568dd7e803191`，316,166,210 bytes；容器内 `/new-api --version` 与独立启动后的 `/api/status` 均自报 0.18.1 |
+| 0.18.1 发布 | 普通 fast-forward 快照 `starbridge/main=48177fed2fd36e413b2fcb87a1a7ccbba1872a30`（父 `dc8b91df9`），tag `starbridge-0.18.1`，Release 已创建；0.18.0 tag 不移动 |
+| 0.18.1 CI | Product Gates run **47854085362** 对快照 SHA 运行：frontend success、backend success、sync-integrity 按快照线设计 skipped |
+| 0.18.1 生产 | 香港网关升级 `new-api-daily-limit:0.18.1`，仅重建 new-api；侧车升级 AIClient2API **3.8.1**（`/app/VERSION=3.8.1`、`/app/.private` 0700、UI 200）。PG/Redis 未重建 |
+| 0.18.1 生产冒烟 | 自清理 smoke **12/12**：版本/setup/登录、临时价格、双 key 渠道、两次 200、第三次 429 `channel:key_daily_limit_exceeded`、用量 2、临时渠道/令牌/价格精确恢复。独立 DB 核查 `users=1 / channels=0 / live_tokens=0 / ModelPrice={} / root=1:100` |
+| 0.18.1 回滚资产 | `backups/pre-upgrade-0.18.1-20261207-231902.sql.gz`（78K，gzip 有效）、`.env.pre-0.18.1`、`backups/aiclient2api-pre-3.8.1-20261207-231902.tgz`、`.env.pre-sidecar-3.8.1`、0.17.0 网关镜像、`aiclient2api:3.6.3.1-rollback` |
 | 本地端到端 | 独立 project `starbridge-018`，网关 0.18.0 + AIClient2API 3.8.1 + 全新 Postgres/Redis：日预算 **38/38**、协议兼容 **8/8**（未知模型 404 已实测）、可观测性 **17/17**、渠道类型 **17/17**（mock 可路由类型限额 **13/13**）、无 Redis 的 SQLite 最小部署 **10/10** |
 | 清理边界 | 四个 harness 会留下各自验证用的 `ModelPrice` 条目，但不影响渠道/令牌自清理；本次临时栈在验收后整体 `down -v` 并删除目录，未污染生产。后续若复用同一栈，可手工清空 `ModelPrice` |
-| 最终系列 | **113 patches / 131 functional files**，`export-series` 的 `commits == series` 通过；在 `upstream/main@6e40d9a63` 上最终干净重放，replay tree 与 dev tree 一致 |
+| 发布系列 | 0.18.1 快照为 **113 patches / 131 functional files**，`export-series` 的 `commits == series` 通过；在 `upstream/main@6e40d9a63` 上最终干净重放，replay tree 与 dev tree 一致。发布后的文档证据提交不属于 0.18.1 快照 |
 | 0.18.0 CI 失败 | 0.18.0 快照 tag 推送后，Product Gates backend 失败：本地未跟踪且被 `.git/info/exclude` 排除的 `imgkit/` 被误写进 Linux/CI 门禁，发布树里没有这个目录。前端成功，backend 在 `cd imgkit` 处失败；没有部署生产。0.18.0 tag 不移动，按不可变版本规则重发 0.18.1 |
 | 尚未验证 | 没有真实 Antigravity RT，因此“真实账号刷新、模型列表、流式/图片请求”仍未证明；AIClient 的 TOS/401 自动清理仍需真实账号数据；商业中转的 ToS/封号风险未改变 |
+
+## 44. 0.18.1 发布后基本验证与两处缺陷（2026-12-08）
+
+触发：用户要求"再做一下基本验证"，并指出 GitHub 上有报错。
+
+### 44.1 GitHub 报错定位
+
+远端只有一处红色：`starbridge-0.18.0`（run `47852465522`）的 backend job，根因即 §43 记录的
+`imgkit/` 误入 CI 门禁。`main` HEAD 与 `starbridge-0.18.1`（run `47854085362`）三个 job 为
+backend success / frontend success / sync-integrity skipped（`sync-integrity` 按 workflow 里的
+`if: github.ref_name != 'main'` 设计为只在开发线跑，不是失败）。仓库未归档、无 open issue、
+无 Dependabot/Code Scanning 告警源（Dependabot 未启用、code scanning 无分析）。0.18.0 tag 按
+不可变规则保留，因此那条红色记录会长期留在 Actions 历史里。
+
+### 44.2 基本验证实测
+
+| 项 | 结果 |
+|---|---|
+| 上游偏移 | `behind 0 commits`、`overlap 0 files`，基线仍是 `upstream/main@6e40d9a63` |
+| series 完整性 | `export-series: OK (commits == series)`，115 patches == 115 commits，131 功能文件 |
+| 后端构建 | `go build ./...` 通过 |
+| 独立模块 | `relaykit` / `tokenkit` / `pluginkit` 各自 `GOWORK=off go build && go test` 通过 |
+| 后端测试 | `./common -run Daily`、`./model -run 'Daily\|FilterCandidate\|TaskPlugin'`、`./service -run 'TestSettle_\|TestTaskBilling\|TestLogTaskConsumption\|TestRecalculate'`，以及 `./service/...`、`./model/...` 全包通过 |
+| 前端 | `bun run typecheck` ✓ 1511 文件无错误；`vitest run` 240 文件 / 2942 测试全过（381s） |
+| lint | CI 等价的范围门（我们碰过的 14 个 `web/src` ts/tsx）**0 warnings / 0 errors**；全树 `bun run lint` 为 66 warnings / 145 errors，属上游既存债务（workflow 注释里记的 158 errors 是旧基线口径，本次实测已降到 145） |
+| i18n | 七语言 key 集合完全一致，各 7857 key |
+| compose | `docker compose -f docker-compose.poc.yml config -q` 通过；`docker-compose.server.yml` 是服务器侧未入库的 overlay（本地不存在属预期） |
+| 发布镜像 | `new-api-daily-limit:0.18.1` 起全新 SQLite 实例，最小部署实测 **10/10**（含 token 预算 200→429、无 usage 的图片请求被 request 预算挡住） |
+| 生产 | 网关 0.18.1 healthy、`/api/status` 实测 `version=0.18.1 setup=true`；侧车 `/app/VERSION=3.8.1`、UI 200；PG/Redis 未重建；宿主 up 202 天、磁盘 31%（33G 可用）、可用内存约 1.1G/1.9G |
+
+### 44.3 缺陷 1（我方回归，已修）：GOAWAY 测试适配过期
+
+`go test ./relay/...` 在 Windows 上稳定失败两项：
+`TestUpstreamGetBody_HTTP2RetryAfterGracefulGoAway_PassThrough` 与
+`TestUpstreamGetBody_HTTP2CannotRetryWithoutGetBody`，报错是 `wsarecv: An established connection
+was aborted by the software in your host machine`。
+
+对照实验（同一棵树只换测试文件）：
+
+| 测试文件版本 | `-count=1` | `-count=5` | `-count=20` |
+|---|---|---|---|
+| 我方（§42 的保活适配） | FAIL（0.01s 即中止） | FAIL | 未跑 |
+| 上游基线原版 | PASS | 未跑 | FAIL |
+
+结论：这条适配的既定目的（"避免 Windows 先收到 RST"）在 `6e40d9a63` 基线下已不成立——它自己稳定失败，
+而基线原版重复跑同样不稳定。`relay/channel/api_request_getbody_test.go` 是本轮之前我方补丁在
+`relay/channel/` 下唯一碰过的文件，撤回后该目录与上游零差异，补丁面减 1 个文件。
+
+处置：`git checkout <base> -- relay/channel/api_request_getbody_test.go` 撤回适配；给
+Product Gates backend job 增加 `go test ./relay/... -count=1`，把这类用例的判定权交给 Linux runner
+（Windows loopback 上 HTTP/2 GOAWAY 时序不可靠，本机结果不当门禁）。
+
+### 44.4 缺陷 2（harness 假红，已修）：最小部署脚本不预检 mock 上游
+
+第一次跑 `verify-minimal-deployment.mjs` 时没起 `scripts/mock-upstream.cjs`，脚本报的是两条
+`500/500 code=do_request_failed`，看起来像限额功能坏了，实际是缺前置；更糟的是它已经走完 `/api/setup`，
+把"全新实例"状态消耗掉了，直接重跑第一条检查也会失败。
+
+处置：`main()` 开头先探测 `MOCK_BASE`（默认 `http://localhost:3999`）的 `/v1/models`，不可达就打印
+"start it first: node scripts/mock-upstream.cjs" 并非 0 退出，不碰实例；脚本头的 Usage 补上前置命令。
+起 mock 后同一镜像复跑 **10/10**。`docs/OPERATIONS.md` 的最小部署段落仍只写了两条命令，
+现在由脚本自身的 fail-fast 提示兜底。
+
+### 44.5 已定位、本轮未改的问题
+
+- **Redis 口令出现在容器 argv**：`docker-compose.poc.yml` 用 `redis-server --requirepass ${REDIS_PASSWORD}`，
+  healthcheck 又用 `redis-cli -a ${REDIS_PASSWORD}`。生产实测 `docker inspect .Config.Cmd` 与
+  `docker events` 都能看到明文口令，宿主任意本地用户 `ps` 也能读到。改法是走配置文件或
+  `REDISCLI_AUTH` 环境变量，但要重建生产 redis 容器（会丢缓存、需重启网关），所以留到下一次发版一起做。
+- **`docker-compose.server.yml` 未入库**：生产 overlay（`--maxmemory 48mb`、`host-gateway` 等）只存在于
+  服务器和交接文档里，机器损毁即丢失。建议入库一份 example，真实文件继续不跟踪。
+- Product Gates workflow 里"全树 lint 66 warnings / 158 errors"是旧基线口径的数字，本次实测 145 errors；
+  这类写死的数字会腐烂，后续改成不给具体数值。
+
+## 45. 长期维护收口：series 校验语义、Redis 口令与生产 overlay（2026-12-08）
+
+### 45.1 verify-series：从"打印结论"改成"验证结论"
+
+撤回 GOAWAY 适配后，dev 的 sync-integrity 报了
+`series contains files outside the commit range: relay/channel/api_request_getbody_test.go`：
+0.17.0 那个补丁改过该文件，撤回后它与基线净差异为空，覆盖校验把它当成"越界"。
+
+处理（`scripts/upstream-sync.sh`）：
+
+- 被补丁改过、最终与基线一致的文件降为提示；判定前先跑
+  `git diff --quiet <base>..HEAD -- <path>`，仍然不同的照旧算越界并失败。
+- 顺手发现 `export-series: OK (commits == series)` 过去只是**无条件打印**，没有比较数量。
+  现在比较 `patches/*.patch` 数量与 `git rev-list --count base..HEAD`，不一致直接失败。
+
+负向实测（本机真实执行）：
+
+| 操作 | 结果 |
+|---|---|
+| 正常 export | `export-series: OK (N patches == N commits)`，并提示 restored 文件 |
+| 隐藏一个功能性补丁（0001） | 失败：`NOT COVERED by series: ...` |
+| 隐藏一个非功能性补丁（0116） | 失败：`series has N-1 patches but N commits` |
+| 还原后 | 通过 |
+
+Linux 门禁：dev push 后 Product Gates run `47968431028` 三 job 全绿
+（backend / frontend / sync-integrity）。
+
+### 45.2 Redis 口令不再进 argv
+
+原状：`redis-server --requirepass <pw>` 与 healthcheck `redis-cli -a <pw>` 让口令出现在
+容器 `Config.Cmd`、`docker events`，宿主 `ps` 对任意本地用户可见。
+
+改法（`docker-compose.poc.yml`）：
+
+- 口令只经环境变量进容器，写进 0600 的 `/tmp/redis.conf`，再 `setpriv` 降到 `redis` 用户启动；
+- healthcheck 用 `REDISCLI_AUTH` + `--no-auth-warning`，命令行里只有变量名；
+- 进程启动前 `unset` 口令变量，`/proc/<pid>/environ` 也不再带；
+- `REDIS_MAXMEMORY` / `REDIS_MAXMEMORY_POLICY` 由同一份配置生成，overlay 不再覆盖 `command`。
+
+本地实测（redis:7-alpine，一次性口令）：
+
+| 断言 | 结果 |
+|---|---|
+| 容器健康 | healthy |
+| `Config.Cmd` / `docker top` 搜口令 | 无命中 |
+| 无口令 `PING` | `NOAUTH` |
+| `REDISCLI_AUTH` 下 `PING` | `PONG` |
+| overlay 下 `CONFIG GET maxmemory` | `50331648`，policy `allkeys-lru` |
+| `/data` 属主 | `redis:redis` |
+
+边界：`docker inspect .Config.Env` 仍有口令（Docker API 权限等同 root），属预期层级；
+生产容器**本轮没有重建**，下次维护窗口拷贝两份 compose 后 `up -d` 才生效（会丢缓存、网关短暂重连）。
+
+### 45.3 生产 overlay 入库
+
+生产 overlay 此前只存在于服务器和交接文档。新增 `docker-compose.server.yml.example`
+（内存/CPU 上限、日志轮转、`host-gateway`、Redis 上限），真实 `docker-compose.server.yml`
+加入 `.gitignore` 保持机器本地；`docs/OPERATIONS.md` §8.2 与 `docs/DEPLOY.md` §2 已写入用法。
+
+### 45.4 决策（长期维护取向）
+
+- **0.18.0 tag 与失败 run 保留**：tag 不可变，删 tag 会破坏"发布版本可追溯"的承诺；
+  Release 0.18.1 说明里已写明 0.18.0 未发布、未部署。Actions 里那条红色是历史证据，不擦除。
+- **不发 0.18.2 热修**：本轮修复只影响 CI/harness 与下次部署的 compose，线上 0.18.1 无风险；
+  随下一次上游跟进一起发版，减少版本噪音。
+- **生产不动**：Redis 改动与 overlay 只落仓库，等维护窗口与下次发版一起上线。
+
+### 45.5 重启对计费的影响（经营口径）
+
+- **账本不在 Redis**：`users.quota` / `tokens.quota` / `quota_data` / `logs` 都写主库并随备份，
+  Redis 只保存日预算计数、限流窗口与缓存。丢 Redis 不会算错已发生的费用。
+- **日预算计数**：优雅停止时 Redis 按 RDB 落盘（数据卷保留），多数情况下当天计数延续；
+  强杀、删卷或 flush 才清零，且清零只放松预算保护。
+- **在途请求**：预扣是数据库写入（`service/billing.go` → `BillingSession.ReserveBeforeSubmit`），
+  失败退款走 `RefundFailedRequestBilling` → `BillingSession.Refund`，退款在 `gopool` 里异步执行，
+  属 best-effort。进程被硬杀时，极小概率出现"预扣了但没有结算日志"。
+- 因此 new-api 增加 `stop_grace_period: 130s`（大于 `SHUTDOWN_TIMEOUT_SECONDS` 默认 120）：
+  `main.go` 本来就有 SIGTERM 优雅退出，但 Docker 默认 10s 后就 SIGKILL，SSE 长流会被截断；
+  加上这个值后重建时能给在途请求留出收尾时间。维护仍选低峰窗口。
+

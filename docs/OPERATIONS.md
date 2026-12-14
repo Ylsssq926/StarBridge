@@ -287,6 +287,34 @@ docker start new-api-poc
 
 改完代码要发布：`./scripts/build-image.sh` 会重新生成 `bin/new-api-linux` 并打 `new-api-daily-limit:local` + `new-api-daily-limit:$(cat PRODUCT_VERSION)` 两个 tag。
 
+### 8.2 生产 shape：server overlay 与 Redis 口令
+
+生产是 `docker-compose.poc.yml` + 服务器侧 overlay 叠起来跑。overlay 的权威副本在仓库
+`docker-compose.server.yml.example`；服务器上的 `docker-compose.server.yml` 不入库（已 gitignore），
+只放该机器的内存/CPU 上限与日志轮转：
+
+```bash
+cp docker-compose.server.yml.example docker-compose.server.yml
+docker compose -f docker-compose.poc.yml -f docker-compose.server.yml up -d
+```
+
+Redis 口令不走命令行：base compose 把 `${REDIS_PASSWORD}` 写进容器内 0600 的 `/tmp/redis.conf`，
+再 `setpriv` 降到 `redis` 用户启动。宿主机 `ps`、`docker top` 和 `docker events` 都看不到明文；
+`REDIS_MAXMEMORY` / `REDIS_MAXMEMORY_POLICY` 由 overlay 的 environment 提供，**不要**在 overlay 里
+覆盖 `command`，否则口令又回到 argv。容器 env（`docker inspect .Config.Env`）仍有口令，属于
+Docker API 权限（等同 root）可见的层级，按预期接受。
+
+重启与计费的关系（经营口径）：
+
+- 账本在主库：`users.quota` / `tokens.quota` / `quota_data` / `logs` 都随数据库备份，
+  Redis 不保存账本；丢 Redis 只影响日预算计数、限流窗口和缓存。
+- 日预算计数：优雅停止时 Redis 会落 RDB（数据卷保留），多数情况下当天计数延续；
+  强杀、删卷或 flush 才清零。清零只放松预算保护，不会算错已发生的费用。
+- 在途请求：预扣是数据库写入，失败退款走 `BillingSession.Refund`，且退款是异步 best-effort。
+  进程被硬杀时，极小概率出现"预扣了但没结算日志"。因此 new-api 设置了
+  `stop_grace_period: 130s`（大于 `SHUTDOWN_TIMEOUT_SECONDS` 默认 120），重建时给 SSE 流留出收尾时间；
+  维护仍应选低峰窗口。
+
 ## 9. 公开前自检（每次准备推到公开仓库之前跑一遍）
 
 ```bash
