@@ -352,6 +352,7 @@ function requireEnv(name) {
 function createApiClient(baseUrl, accessToken, userId) {
   const headers = {
     'content-type': 'application/json',
+    'user-agent': 'starbridge-pricing-sync/1',
     ...(accessToken
       ? { authorization: `Bearer ${accessToken}`, 'new-api-user': String(userId) }
       : {}),
@@ -387,7 +388,26 @@ async function adminLogin(baseUrl, username, password) {
   const token = res.json.data.access_token
   const userId = res.json.data.user?.id
   if (!userId) throw new Error('admin login returned no user id')
-  return createApiClient(baseUrl, token, userId)
+  const authed = createApiClient(baseUrl, token, userId)
+  return {
+    api: authed,
+    logout: async () => {
+      try {
+        await fetch(`${baseUrl}/api/user/auth/logout`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'user-agent': 'starbridge-pricing-sync/1',
+            authorization: `Bearer ${token}`,
+            'new-api-user': String(userId),
+            origin: baseUrl,
+          },
+        })
+      } catch {
+        // Best effort: the wrapper also revokes stale automation sessions.
+      }
+    },
+  }
 }
 
 async function fetchUpstreamPricing(url) {
@@ -609,136 +629,141 @@ async function main() {
   const baseUrl = requireEnv('NEW_API_BASE').replace(/\/$/, '')
   const username = requireEnv('NEW_API_ADMIN_USER')
   const password = requireEnv('NEW_API_ADMIN_PASS')
-  const api = await adminLogin(baseUrl, username, password)
+  const session = await adminLogin(baseUrl, username, password)
+  const api = session.api
+  try {
 
-  const upstream = await fetchUpstreamPricing(options.upstream)
-  const publicRes = await fetch(`${baseUrl}/api/pricing`).then((res) => res.json())
-  if (!Array.isArray(publicRes?.data)) {
-    throw new Error('failed to read local /api/pricing')
-  }
-  const plan = await planSync({
-    api,
-    upstream,
-    publicPricing: publicRes,
-    multiplier: options.multiplier,
-    decimals: options.decimals,
-  })
-  summarizePlan(plan, options.upstream, upstream)
-  if (plan.errors.length > 0) {
-    console.error(`refusing to apply: ${plan.errors.length} validation error(s)`)
-    process.exit(1)
-  }
-
-  const ratioChanged = !pricingValuesEqual(
-    JSON.parse(plan.optionValues.GroupRatio || '{}'),
-    plan.ratioPlan.ratios
-  )
-  if (!options.apply) {
-    console.log(
-      `preview only; ${ratioChanged ? 'group ratio and ' : ''}${plan.modelChanges.length} model pricing change(s) ready`
-    )
-    return
-  }
-  if (!ratioChanged && plan.modelChanges.length === 0) {
-    console.log('already in sync; nothing to apply')
-    return
-  }
-  if (!options.backup) {
-    throw new Error('--apply requires --backup <file> to record the pre-change state')
-  }
-  fs.mkdirSync(path.dirname(path.resolve(options.backup)), { recursive: true })
-  fs.writeFileSync(
-    options.backup,
-    JSON.stringify(
-      {
-        created_at: new Date().toISOString(),
-        upstream: options.upstream,
-        upstream_pricing_version: upstream.pricing_version || null,
-        multiplier: options.multiplier,
-        decimals: options.decimals,
-        before: {
-          GroupRatio: plan.optionValues.GroupRatio,
-          UserUsableGroups: plan.optionValues.UserUsableGroups,
-          AutoGroups: plan.optionValues.AutoGroups,
-          entries: Object.fromEntries(
-            plan.snapshot.entries.map((entry) => [
-              entry.model_name,
-              { version: entry.version, configured: entry.configured },
-            ])
-          ),
-        },
-        planned: {
-          GroupRatio: plan.ratioPlan.ratios,
-          model_changes: plan.modelChanges.map((change) => change.model_name),
-        },
-      },
-      null,
-      2
-    ),
-    { mode: 0o600 }
-  )
-  console.log(`backup written: ${options.backup}`)
-
-  if (ratioChanged) {
-    const updated = await api('/api/option/', {
-      method: 'PUT',
-      body: { key: 'GroupRatio', value: JSON.stringify(plan.ratioPlan.ratios) },
-    })
-    if (updated.json?.success !== true) {
-      throw new Error(
-        `failed to update GroupRatio: ${JSON.stringify(updated.json).slice(0, 200)}`
-      )
+    const upstream = await fetchUpstreamPricing(options.upstream)
+    const publicRes = await fetch(`${baseUrl}/api/pricing`).then((res) => res.json())
+    if (!Array.isArray(publicRes?.data)) {
+      throw new Error('failed to read local /api/pricing')
     }
-    console.log('applied GroupRatio')
-  }
-  if (plan.modelChanges.length > 0) {
-    const changes = plan.modelChanges.map(({ model_name, expected_version, pricing }) => ({
-      model_name,
-      expected_version,
-      pricing,
-    }))
-    const updated = await api('/api/option/model_pricing', {
-      method: 'PATCH',
-      body: { changes },
+    const plan = await planSync({
+      api,
+      upstream,
+      publicPricing: publicRes,
+      multiplier: options.multiplier,
+      decimals: options.decimals,
     })
-    if (updated.json?.success !== true) {
-      throw new Error(
-        `failed to update model pricing: ${JSON.stringify(updated.json).slice(0, 200)}`
-      )
+    summarizePlan(plan, options.upstream, upstream)
+    if (plan.errors.length > 0) {
+      console.error(`refusing to apply: ${plan.errors.length} validation error(s)`)
+      process.exit(1)
     }
-    console.log(`applied ${changes.length} model pricing change(s)`)
-  }
 
-  const optionsAfter = await api('/api/option/')
-  const afterOptions = Object.fromEntries(
-    (optionsAfter.json?.data || []).map((item) => [item.key, item.value])
-  )
-  if (
-    ratioChanged &&
-    !pricingValuesEqual(
-      JSON.parse(afterOptions.GroupRatio || '{}'),
+    const ratioChanged = !pricingValuesEqual(
+      JSON.parse(plan.optionValues.GroupRatio || '{}'),
       plan.ratioPlan.ratios
     )
-  ) {
-    throw new Error(
-      `post-apply verification failed: GroupRatio does not match the plan (backup: ${options.backup})`
+    if (!options.apply) {
+      console.log(
+        `preview only; ${ratioChanged ? 'group ratio and ' : ''}${plan.modelChanges.length} model pricing change(s) ready`
+      )
+      return
+    }
+    if (!ratioChanged && plan.modelChanges.length === 0) {
+      console.log('already in sync; nothing to apply')
+      return
+    }
+    if (!options.backup) {
+      throw new Error('--apply requires --backup <file> to record the pre-change state')
+    }
+    fs.mkdirSync(path.dirname(path.resolve(options.backup)), { recursive: true })
+    fs.writeFileSync(
+      options.backup,
+      JSON.stringify(
+        {
+          created_at: new Date().toISOString(),
+          upstream: options.upstream,
+          upstream_pricing_version: upstream.pricing_version || null,
+          multiplier: options.multiplier,
+          decimals: options.decimals,
+          before: {
+            GroupRatio: plan.optionValues.GroupRatio,
+            UserUsableGroups: plan.optionValues.UserUsableGroups,
+            AutoGroups: plan.optionValues.AutoGroups,
+            entries: Object.fromEntries(
+              plan.snapshot.entries.map((entry) => [
+                entry.model_name,
+                { version: entry.version, configured: entry.configured },
+              ])
+            ),
+          },
+          planned: {
+            GroupRatio: plan.ratioPlan.ratios,
+            model_changes: plan.modelChanges.map((change) => change.model_name),
+          },
+        },
+        null,
+        2
+      ),
+      { mode: 0o600 }
     )
-  }
-  if (plan.modelChanges.length > 0) {
-    const snapshotAfter = await api('/api/option/model_pricing')
-    const entriesAfter = new Map(
-      (snapshotAfter.json?.data?.entries || []).map((entry) => [entry.model_name, entry])
-    )
-    for (const change of plan.modelChanges) {
-      const entry = entriesAfter.get(change.model_name)
-      if (!entry || !pricingValuesEqual(entry.configured, change.pricing)) {
+    console.log(`backup written: ${options.backup}`)
+
+    if (ratioChanged) {
+      const updated = await api('/api/option/', {
+        method: 'PUT',
+        body: { key: 'GroupRatio', value: JSON.stringify(plan.ratioPlan.ratios) },
+      })
+      if (updated.json?.success !== true) {
         throw new Error(
-          `post-apply verification failed for ${change.model_name} (backup: ${options.backup})`
+          `failed to update GroupRatio: ${JSON.stringify(updated.json).slice(0, 200)}`
         )
       }
+      console.log('applied GroupRatio')
     }
+    if (plan.modelChanges.length > 0) {
+      const changes = plan.modelChanges.map(({ model_name, expected_version, pricing }) => ({
+        model_name,
+        expected_version,
+        pricing,
+      }))
+      const updated = await api('/api/option/model_pricing', {
+        method: 'PATCH',
+        body: { changes },
+      })
+      if (updated.json?.success !== true) {
+        throw new Error(
+          `failed to update model pricing: ${JSON.stringify(updated.json).slice(0, 200)}`
+        )
+      }
+      console.log(`applied ${changes.length} model pricing change(s)`)
+    }
+
+    const optionsAfter = await api('/api/option/')
+    const afterOptions = Object.fromEntries(
+      (optionsAfter.json?.data || []).map((item) => [item.key, item.value])
+    )
+    if (
+      ratioChanged &&
+      !pricingValuesEqual(
+        JSON.parse(afterOptions.GroupRatio || '{}'),
+        plan.ratioPlan.ratios
+      )
+    ) {
+      throw new Error(
+        `post-apply verification failed: GroupRatio does not match the plan (backup: ${options.backup})`
+      )
+    }
+    if (plan.modelChanges.length > 0) {
+      const snapshotAfter = await api('/api/option/model_pricing')
+      const entriesAfter = new Map(
+        (snapshotAfter.json?.data?.entries || []).map((entry) => [entry.model_name, entry])
+      )
+      for (const change of plan.modelChanges) {
+        const entry = entriesAfter.get(change.model_name)
+        if (!entry || !pricingValuesEqual(entry.configured, change.pricing)) {
+          throw new Error(
+            `post-apply verification failed for ${change.model_name} (backup: ${options.backup})`
+          )
+        }
+      }
+    }
+    console.log('post-apply verification passed')
+  } finally {
+    await session.logout()
   }
-  console.log('post-apply verification passed')
 }
 
 if (
