@@ -53,6 +53,7 @@ relay.access_token_unsupported: "Токены доступа здесь не п�
 relay.request_rejected: "Запрос отклонён политикой"
 relay.request_plugin_failed: "Сбой плагина запроса"
 relay.response_rejected: "Ответ остановлен политикой"
+relay.upstream_no_output: "Вышестоящий провайдер завершил ответ, не вернув никаких данных"
 
 # Emails and the name of the token created at registration
 user.default_token_name: "Начальный токен пользователя {{.Username}}"

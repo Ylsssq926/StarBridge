@@ -69,6 +69,7 @@ export function GroupDailyBudgetDialog(props: GroupDailyBudgetDialogProps) {
 
   useEffect(() => {
     if (props.open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       void load()
     }
   }, [props.open, load])
