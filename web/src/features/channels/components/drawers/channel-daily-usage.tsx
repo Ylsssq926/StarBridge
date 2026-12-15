@@ -139,7 +139,8 @@ export function ChannelDailyUsage({ channelId }: { channelId: number }) {
   const [draft, setDraft] = useState<KeyBudgetDraft | null>(null)
   const [testingKey, setTestingKey] = useState<number | null>(null)
 
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching, dataUpdatedAt } =
+    useQuery({
     queryKey: channelsQueryKeys.dailyUsage(channelId),
     queryFn: async () =>
       requireServerSuccess(await getChannelDailyUsage(channelId)),
@@ -429,7 +430,7 @@ export function ChannelDailyUsage({ channelId }: { channelId: number }) {
                 {key.external_state &&
                 key.external_state !== 'normal' &&
                 (key.external_until === 0 ||
-                  key.external_until * 1000 > Date.now()) ? (
+                  key.external_until * 1000 > dataUpdatedAt) ? (
                   <p className='text-destructive text-xs'>
                     {t('Account state: {{state}}', {
                       state:
