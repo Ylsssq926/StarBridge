@@ -78,7 +78,7 @@ export const GROUP_MAP = [
   { local: 'GPT-特供', upstream: 'codex - 特供对接' },
   { local: 'Claude-Kiro', upstream: 'claude - kiro正价' },
   { local: 'Claude-满血', upstream: 'claude - 满血Max' },
-  { local: 'Claude-复签', upstream: 'claude - 微注入现签' },
+  { local: 'Claude-复签', upstream: 'claude - 微注入复签' },
   { local: 'Claude-现签', upstream: 'claude - 0注入现签1' },
   { local: '国产-官方', upstream: 'CN国模 - 官KEY' },
   { local: '国产-特价', upstream: 'CN国模 - 特殊渠道' },
@@ -89,7 +89,7 @@ export const GROUP_MAP = [
     unsupported:
       'upstream uses group_billing_exprs (fixed per-call pricing); this gateway only supports model-level pricing',
   },
-  { local: 'Gemini-Vertex', upstream: 'gemini -  vertex官key' },
+  { local: 'Gemini-Vertex', upstream: 'gemini -  vertex官 KEY' },
   { local: 'Grok-高负载', upstream: 'grok - ultra渠道' },
   { local: '图片-特价', upstream: 'gpt-image-2「超分特价」' },
   { local: '视频-Seedance', upstream: 'seedance - 视频渠道' },
