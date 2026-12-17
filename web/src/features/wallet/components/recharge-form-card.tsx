@@ -16,11 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Gift, ExternalLink, Loader2, Receipt, WalletCards } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import {
+  Gift,
+  ExternalLink,
+  Loader2,
+  Receipt,
+  TriangleAlert,
+  WalletCards,
+} from 'lucide-react'
+import { useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { IconBadge } from '@/components/ui/icon-badge'
@@ -42,6 +49,7 @@ import {
   getDiscountLabel,
   getPaymentIcon,
   getMinTopupAmount,
+  getSafeExternalLink,
   calculatePresetPricing,
 } from '../lib'
 import type {
@@ -113,17 +121,14 @@ export function RechargeFormCard({
   enableWaffoPancakeTopup,
 }: RechargeFormCardProps) {
   const { t } = useTranslation()
-  const [localAmount, setLocalAmount] = useState(topupAmount.toString())
-
-  useEffect(() => {
-    // Empty string must survive, otherwise the field can never be cleared
-    setLocalAmount((prev) =>
-      prev === '' && topupAmount === 0 ? prev : topupAmount.toString()
-    )
-  }, [topupAmount])
+  const shopLink = getSafeExternalLink(topupLink)
+  const [amountCleared, setAmountCleared] = useState(false)
+  const localAmount =
+    amountCleared && topupAmount === 0 ? '' : topupAmount.toString()
 
   const handleAmountChange = (value: string) => {
-    setLocalAmount(value)
+    // Empty string must survive, otherwise the field can never be cleared
+    setAmountCleared(value === '')
     const numValue = Number.parseInt(value) || 0
     if (numValue >= 0) {
       onTopupAmountChange(numValue)
@@ -216,6 +221,31 @@ export function RechargeFormCard({
       }
       contentClassName='space-y-4 sm:space-y-6'
     >
+      {shopLink && redemptionEnabled && (
+        <Alert className='border-amber-500/40 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'>
+          <TriangleAlert aria-hidden='true' />
+          <AlertTitle>{t('Online payment may be unstable')}</AlertTitle>
+          <AlertDescription className='text-foreground/80 space-y-2.5'>
+            <p>
+              {t(
+                'Online payment may fail or be delayed due to payment channel risk controls. We recommend buying a redemption code from the shop and redeeming it on this page.'
+              )}
+            </p>
+            <Button
+              role='link'
+              variant='outline'
+              size='sm'
+              render={
+                <a href={shopLink} target='_blank' rel='noopener noreferrer' />
+              }
+            >
+              {t('Visit shop')}
+              <ExternalLink aria-hidden='true' />
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Online Topup Section */}
       {hasAnyTopup ? (
         <div className='space-y-4 sm:space-y-6'>
@@ -545,11 +575,11 @@ export function RechargeFormCard({
               {t('Redeem')}
             </Button>
           </div>
-          {topupLink && (
+          {shopLink && (
             <p className='text-muted-foreground text-xs'>
               {t('Need a redemption code?')}{' '}
               <a
-                href={topupLink}
+                href={shopLink}
                 target='_blank'
                 rel='noopener noreferrer'
                 className='inline-flex items-center gap-1 underline-offset-4 hover:underline'

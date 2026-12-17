@@ -318,7 +318,9 @@ export function QuotaSettingsSection({
                     />
                   </FormControl>
                   <FormDescription>
-                    {t('External link for users to purchase quota')}
+                    {t(
+                      'External link for users to purchase quota. When set, the wallet page shows a shop guidance banner recommending redemption codes.'
+                    )}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
