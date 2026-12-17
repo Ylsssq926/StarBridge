@@ -27,8 +27,45 @@ import zh from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
 
 import { RechargeFormCard } from '../components/recharge-form-card'
+import type { TopupInfo } from '../types'
 
 const i18n = createInstance()
+
+const shopTopupInfo: TopupInfo = {
+  enable_online_topup: true,
+  enable_stripe_topup: false,
+  pay_methods: [],
+  min_topup: 1,
+  stripe_min_topup: 1,
+  amount_options: [],
+  discount: {},
+  enable_redemption: true,
+  topup_link: 'https://wzyp.cn/shop/TEL0QUI1',
+}
+
+function renderRechargeCard(topupInfo: TopupInfo) {
+  render(
+    <I18nextProvider i18n={i18n}>
+      <RechargeFormCard
+        topupInfo={topupInfo}
+        presetAmounts={[]}
+        selectedPreset={null}
+        topupAmount={1}
+        paymentAmount={1}
+        calculating={false}
+        paymentLoading={null}
+        redemptionCode=''
+        redeeming={false}
+        topupLink={topupInfo.topup_link}
+        onSelectPreset={vi.fn()}
+        onTopupAmountChange={vi.fn()}
+        onPaymentMethodSelect={vi.fn()}
+        onRedemptionCodeChange={vi.fn()}
+        onRedeem={vi.fn()}
+      />
+    </I18nextProvider>
+  )
+}
 
 beforeEach(async () => {
   await i18n.use(initReactI18next).init({
@@ -125,3 +162,57 @@ it.each([
     expect(screen.getByPlaceholderText('Minimum 1')).toBeVisible()
   }
 )
+
+it('shows the shop guidance for the configured top-up link and follows language changes', async () => {
+  renderRechargeCard(shopTopupInfo)
+
+  expect(screen.getByText('在线支付可能不稳定')).toBeVisible()
+  expect(
+    screen.getByText(
+      '受支付渠道风控影响，在线支付可能失败或延迟到账。推荐前往小铺购买兑换码后在本页兑换。'
+    )
+  ).toBeVisible()
+
+  const shopButton = screen.getByRole('link', { name: '前往小铺' })
+  expect(shopButton).toHaveAttribute('href', 'https://wzyp.cn/shop/TEL0QUI1')
+  expect(shopButton).toHaveAttribute('target', '_blank')
+  expect(shopButton).toHaveAttribute('rel', 'noopener noreferrer')
+  expect(screen.getByRole('link', { name: /点此获取/ })).toHaveAttribute(
+    'href',
+    'https://wzyp.cn/shop/TEL0QUI1'
+  )
+
+  await act(() => i18n.changeLanguage('en'))
+  expect(screen.getByText('Online payment may be unstable')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Visit shop' })).toHaveAttribute(
+    'href',
+    'https://wzyp.cn/shop/TEL0QUI1'
+  )
+})
+
+it.each([
+  { label: 'missing', topupLink: undefined },
+  { label: 'unsafe', topupLink: 'javascript:alert(1)' },
+])(
+  'hides the shop guidance and links when the top-up link is $label',
+  ({ topupLink }) => {
+    renderRechargeCard({ ...shopTopupInfo, topup_link: topupLink })
+
+    expect(screen.queryByText('在线支付可能不稳定')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: '前往小铺' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: /点此获取/ })
+    ).not.toBeInTheDocument()
+  }
+)
+
+it('hides the shop guidance when redemption codes are disabled', () => {
+  renderRechargeCard({ ...shopTopupInfo, enable_redemption: false })
+
+  expect(screen.queryByText('在线支付可能不稳定')).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('link', { name: '前往小铺' })
+  ).not.toBeInTheDocument()
+})

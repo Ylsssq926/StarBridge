@@ -311,7 +311,7 @@ func TestRegistrationEmailRequiresSuccessfulLookupAndSingleUseCode(t *testing.T)
 	})
 	configureEmailDelivery(t, map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "sender@example.org"})
 	var code string
-	codePattern := regexp.MustCompile(`<strong>([0-9a-f]{6})</strong>`)
+	codePattern := regexp.MustCompile(`<strong>([0-9]{6})</strong>`)
 	failDelivery := true
 	http.DefaultTransport = emailHTTPTransport(func(req *http.Request) (*http.Response, error) {
 		var mail struct{ HTML string }

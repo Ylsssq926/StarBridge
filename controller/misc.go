@@ -286,7 +286,11 @@ func deliverRegistrationEmail(email, lang, requestID string) {
 	common.OptionMapRWMutex.RLock()
 	systemName := map[string]any{"SystemName": common.SystemName}
 	common.OptionMapRWMutex.RUnlock()
-	code := common.GenerateVerificationCode(6)
+	code, err := common.GenerateNumericVerificationCode(6)
+	if err != nil {
+		common.SysError(common.LogText("Registration email verification code generation failed (request %s, error %T)", requestID, err))
+		return
+	}
 	subject := i18n.Translate(lang, i18n.MsgEmailVerificationSubject, systemName)
 	content := fmt.Sprintf("<p>%s</p><p>%s</p><p>%s</p>",
 		i18n.Translate(lang, i18n.MsgEmailVerificationGreeting, systemName),

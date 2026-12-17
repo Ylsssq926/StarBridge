@@ -56,6 +56,33 @@ function normalizeHttpIconUrl(raw: string | undefined | null): string | null {
 }
 
 /**
+ * Normalizes an admin-configured external link to an http(s) URL. Rejects
+ * empty, malformed, non-http(s), or userinfo URLs so callers can hide the
+ * entry instead of rendering an unsafe href.
+ */
+export function getSafeExternalLink(
+  raw: string | undefined | null
+): string | null {
+  if (!raw) return null
+  const s = raw.trim()
+  if (!s) return null
+
+  let url: URL
+  try {
+    url = new URL(s)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return null
+  }
+  if (url.username || url.password) {
+    return null
+  }
+  return url.toString()
+}
+
+/**
  * Get payment method icon component
  *
  * When icon is provided, render a safe http(s) image URL or resolve it as a

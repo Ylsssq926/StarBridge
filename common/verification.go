@@ -1,7 +1,10 @@
 package common
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
+	"errors"
+	"math/big"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +34,25 @@ func GenerateVerificationCode(length int) string {
 		return code
 	}
 	return code[:length]
+}
+
+// GenerateNumericVerificationCode returns a cryptographically random digit-only code.
+func GenerateNumericVerificationCode(length int) (string, error) {
+	if length <= 0 {
+		return "", errors.New("verification code length must be positive")
+	}
+	const digits = "0123456789"
+	var code strings.Builder
+	code.Grow(length)
+	ten := big.NewInt(10)
+	for range length {
+		n, err := rand.Int(rand.Reader, ten)
+		if err != nil {
+			return "", err
+		}
+		code.WriteByte(digits[n.Int64()])
+	}
+	return code.String(), nil
 }
 
 func RegisterVerificationCodeWithKey(key string, code string, purpose string) {
