@@ -394,6 +394,7 @@ export function resolveChannelBinding({
   localGroupRatio,
   multiplier = 1.5,
   decimals = 2,
+  excludeGroups = null,
 }) {
   const previous = previousBinding?.upstream_group
   if (previous && upstreamGroups.has(previous)) {
@@ -416,6 +417,7 @@ export function resolveChannelBinding({
 
   const scored = []
   for (const [name, info] of upstreamGroups) {
+    if (excludeGroups?.has?.(name)) continue
     let common = 0
     for (const model of signal) {
       if (info.models.has(model)) common++
@@ -439,6 +441,8 @@ export function resolveChannelBinding({
       score: baseScore * 10000 + (ratioMatch ? 1000 : 0),
       baseScore,
       ratioMatch,
+      ratio: info.ratio,
+      target,
     })
   }
 
@@ -450,8 +454,13 @@ export function resolveChannelBinding({
   const ties = scored.filter((candidate) => candidate.score === top.score)
   if (ties.length > 1) {
     return {
-      status: 'unresolved',
+      status: 'ambiguous',
       reason: `ambiguous upstream group: ${ties.map((c) => c.name).join(' | ')}`,
+      candidates: ties.map((candidate) => ({
+        name: candidate.name,
+        ratio: candidate.ratio,
+        target: candidate.target,
+      })),
     }
   }
   const source = useKeyModels ? 'key-models' : 'channel-models'
@@ -660,91 +669,199 @@ async function main() {
     const state = loadBindings(bindingsPath)
     const keyMap = loadChannelKeys(options.channelKeys)
 
-    const upstreamChannels = allChannels.filter(
-      (channel) =>
-        isUpstreamChannel(channel) &&
-        (channel.status === 1 || channel.status === 3)
+    const allUpstream = allChannels.filter(isUpstreamChannel)
+    const upstreamChannels = allUpstream.filter(
+      (channel) => channel.status === 1 || channel.status === 3
+    )
+    const stateSuspended =
+      state.suspended && typeof state.suspended === 'object'
+        ? state.suspended
+        : {}
+    const recoverCandidates = allUpstream.filter(
+      (channel) => channel.status === 2 && stateSuspended[String(channel.id)]
     )
 
+    const claimedGroups = new Set()
     const bound = []
     const suspensions = []
+    const recoveries = []
     const notes = []
+
+    const pendingProbe = []
     for (const channel of upstreamChannels) {
       const previousBinding = state.bindings?.[String(channel.id)] || null
-      const previousStillValid =
-        previousBinding?.upstream_group &&
-        upstreamGroups.has(previousBinding.upstream_group)
+      const previousGroup = previousBinding?.upstream_group
+      if (
+        previousGroup &&
+        upstreamGroups.has(previousGroup) &&
+        !claimedGroups.has(previousGroup)
+      ) {
+        const groupInfo = upstreamGroups.get(previousGroup)
+        if (groupInfo.fixedExprModels.length > 0) {
+          suspensions.push({
+            channelId: channel.id,
+            channelName: channel.name,
+            group: channel.group,
+            reason: `upstream group uses per-call group_billing_exprs (${groupInfo.fixedExprModels.length} model(s)); unsupported`,
+          })
+          continue
+        }
+        claimedGroups.add(previousGroup)
+        bound.push({
+          channel,
+          localGroup: channel.group,
+          upstreamGroup: previousGroup,
+          ratio: groupInfo.ratio,
+          via: 'previous',
+          keyModels: null,
+          reboundFrom: null,
+          previousWasMissing: false,
+          recovered: false,
+        })
+        continue
+      }
+      pendingProbe.push({ channel, previousBinding, mode: 'active' })
+    }
+    for (const channel of recoverCandidates) {
+      const suspendedMeta = stateSuspended[String(channel.id)]
+      const previousBinding =
+        state.bindings?.[String(channel.id)] ||
+        (suspendedMeta?.upstream_group
+          ? { upstream_group: suspendedMeta.upstream_group }
+          : null)
+      pendingProbe.push({ channel, previousBinding, mode: 'recover' })
+    }
+
+    const withProbes = []
+    for (const item of pendingProbe) {
+      const previousGroup = item.previousBinding?.upstream_group
+      const previousStillValid = Boolean(
+        previousGroup && upstreamGroups.has(previousGroup)
+      )
       let keyModels = null
       let keyForbidden = false
       let probeTemporaryError = false
       if (!previousStillValid) {
-        const key = keyMap.get(String(channel.id))
+        const key = keyMap.get(String(item.channel.id))
         if (key) {
           const probe = await probeKeyModels(upstreamOrigin, key)
           if (probe.forbidden) keyForbidden = true
           else if (probe.models) keyModels = probe.models
           else {
             probeTemporaryError = true
-            notes.push(`channel ${channel.id}: key probe failed (${probe.error})`)
+            notes.push(
+              `channel ${item.channel.id}: key probe failed (${probe.error})`
+            )
           }
         } else {
           probeTemporaryError = true
-          notes.push(`channel ${channel.id}: no upstream key available for probing`)
+          notes.push(
+            `channel ${item.channel.id}: no upstream key available for probing`
+          )
         }
       }
-      const resolution = resolveChannelBinding({
-        channel,
-        upstreamGroups,
+      withProbes.push({
+        ...item,
+        previousStillValid,
         keyModels,
         keyForbidden,
-        previousBinding,
-        localGroupRatio: currentRatios[channel.group],
-        multiplier: options.multiplier,
-        decimals: options.decimals,
+        probeTemporaryError,
+        resolution: null,
       })
-      if (resolution.status !== 'bound') {
-        if (probeTemporaryError && resolution.status === 'unresolved') {
-          notes.push(
-            `channel ${channel.id}: skipped this run (${resolution.reason})`
-          )
-          continue
+    }
+
+    let pending = withProbes
+    const resolvedBound = []
+    while (pending.length > 0) {
+      let progressed = false
+      const next = []
+      for (const item of pending) {
+        const resolution = resolveChannelBinding({
+          channel: item.channel,
+          upstreamGroups,
+          keyModels: item.keyModels,
+          keyForbidden: item.keyForbidden,
+          previousBinding: item.previousBinding,
+          localGroupRatio: currentRatios[item.channel.group],
+          multiplier: options.multiplier,
+          decimals: options.decimals,
+          excludeGroups: claimedGroups,
+        })
+        let accepted = false
+        if (resolution.status === 'bound') {
+          const groupInfo = upstreamGroups.get(resolution.upstreamGroup)
+          if (groupInfo.fixedExprModels.length > 0) {
+            item.resolution = {
+              status: 'unresolved',
+              reason: `upstream group uses per-call group_billing_exprs (${groupInfo.fixedExprModels.length} model(s)); unsupported`,
+            }
+          } else {
+            claimedGroups.add(resolution.upstreamGroup)
+            resolvedBound.push({ item, resolution })
+            progressed = true
+            accepted = true
+          }
+        } else {
+          item.resolution = resolution
         }
-        suspensions.push({
-          channelId: channel.id,
-          channelName: channel.name,
-          group: channel.group,
-          reason: resolution.reason,
-        })
-        continue
+        if (!accepted) next.push(item)
       }
-      const boundGroup = upstreamGroups.get(resolution.upstreamGroup)
-      if (boundGroup.fixedExprModels.length > 0) {
-        suspensions.push({
-          channelId: channel.id,
-          channelName: channel.name,
-          group: channel.group,
-          reason: `upstream group uses per-call group_billing_exprs (${boundGroup.fixedExprModels.length} model(s)); unsupported`,
-        })
-        continue
+      if (!progressed) {
+        pending = next
+        break
       }
-      bound.push({
-        channel,
-        localGroup: channel.group,
+      pending = next
+    }
+
+    for (const { item, resolution } of resolvedBound) {
+      const groupInfo = upstreamGroups.get(resolution.upstreamGroup)
+      const previousGroup = item.previousBinding?.upstream_group
+      const entry = {
+        channel: item.channel,
+        localGroup: item.channel.group,
         upstreamGroup: resolution.upstreamGroup,
-        ratio: boundGroup.ratio,
+        ratio: groupInfo.ratio,
         via: resolution.via,
-        keyModels,
+        keyModels: item.keyModels,
         reboundFrom:
-          previousBinding?.upstream_group &&
-          previousBinding.upstream_group !== resolution.upstreamGroup
-            ? previousBinding.upstream_group
+          previousGroup && previousGroup !== resolution.upstreamGroup
+            ? previousGroup
             : null,
-        previousWasMissing: !previousStillValid,
+        previousWasMissing: !item.previousStillValid,
+        recovered: item.mode === 'recover',
+      }
+      bound.push(entry)
+      if (item.mode === 'recover') recoveries.push(entry)
+    }
+
+    for (const item of pending) {
+      const resolution = item.resolution || {
+        status: 'unresolved',
+        reason: 'unresolved',
+      }
+      if (item.mode === 'recover') {
+        notes.push(
+          `channel ${item.channel.id}: stays suspended (${resolution.reason})`
+        )
+        continue
+      }
+      if (item.probeTemporaryError && resolution.status === 'unresolved') {
+        notes.push(
+          `channel ${item.channel.id}: skipped this run (${resolution.reason})`
+        )
+        continue
+      }
+      suspensions.push({
+        channelId: item.channel.id,
+        channelName: item.channel.name,
+        group: item.channel.group,
+        reason: resolution.reason,
       })
     }
 
     const targetRatios = { ...currentRatios }
     const ratioChanges = []
+    const groupTargets = new Map()
     for (const item of bound) {
       let target
       try {
@@ -759,30 +876,28 @@ async function main() {
         continue
       }
       item.targetRatio = target
-      if (!(item.localGroup in targetRatios)) {
-        ratioChanges.push({
-          group: item.localGroup,
-          previous: undefined,
-          target,
-          upstream: item.ratio,
-        })
-      } else if (Math.abs(targetRatios[item.localGroup] - target) > 1e-9) {
-        ratioChanges.push({
-          group: item.localGroup,
-          previous: targetRatios[item.localGroup],
-          target,
-          upstream: item.ratio,
-        })
-      }
-      if (
-        item.localGroup in targetRatios &&
-        targetRatios[item.localGroup] > target + 1e-9
-      ) {
+      const assigned = groupTargets.get(item.localGroup)
+      if (assigned !== undefined && assigned > target + 1e-9) {
         // Another channel in the same local group already set a higher target.
-        notes.push(`group ${item.localGroup}: keeping higher existing target`)
-      } else {
-        targetRatios[item.localGroup] = target
+        notes.push(
+          `group ${item.localGroup}: keeping higher target from another channel`
+        )
+        continue
       }
+      groupTargets.set(item.localGroup, target)
+    }
+    for (const [group, target] of groupTargets) {
+      const previous = currentRatios[group]
+      if (previous === undefined || Math.abs(previous - target) > 1e-9) {
+        const item = bound.find((candidate) => candidate.localGroup === group)
+        ratioChanges.push({
+          group,
+          previous,
+          target,
+          upstream: item?.ratio,
+        })
+      }
+      targetRatios[group] = target
     }
     const effectiveBound = bound.filter((item) => item.targetRatio !== undefined)
     const boundUpstreamNames = new Set(
@@ -802,9 +917,12 @@ async function main() {
         delete targetRatios[suspended.group]
       }
     }
-    if (suspensions.length > 2) {
+    if (
+      suspensions.length > 1 &&
+      suspensions.length * 2 > upstreamChannels.length
+    ) {
       throw new Error(
-        `refusing to apply: ${suspensions.length} channels would be suspended ` +
+        `refusing to apply: ${suspensions.length} of ${upstreamChannels.length} active upstream channels would be suspended ` +
           `(${suspensions.map((item) => `#${item.channelId}:${item.reason}`).join('; ')}); check key export / upstream outage before retrying`
       )
     }
@@ -845,17 +963,25 @@ async function main() {
       })
     }
 
-    const rebound = effectiveBound.filter((item) => item.reboundFrom)
-    const newlyBound = effectiveBound.filter(
-      (item) => item.previousWasMissing && !item.reboundFrom
+    const rebound = effectiveBound.filter(
+      (item) => item.reboundFrom && !item.recovered
     )
+    const newlyBound = effectiveBound.filter(
+      (item) => item.previousWasMissing && !item.reboundFrom && !item.recovered
+    )
+    const recovered = effectiveBound.filter((item) => item.recovered)
 
     console.log(
       `[${new Date().toISOString()}] upstream pricing_version ${upstream?.pricing_version || 'unknown'} | groups=${upstreamGroups.size} | active upstream channels=${upstreamChannels.length}`
     )
     console.log(
-      `bindings: resolved=${effectiveBound.length} (rebound=${rebound.length}, new=${newlyBound.length}) suspended=${suspensions.length}`
+      `bindings: resolved=${effectiveBound.length} (rebound=${rebound.length}, new=${newlyBound.length}, recovered=${recovered.length}) suspended=${suspensions.length}`
     )
+    for (const item of recovered) {
+      console.log(
+        `  RECOVER channel#${item.channel.id} ${item.channel.name}: "${item.upstreamGroup}" (${item.via})`
+      )
+    }
     for (const item of rebound) {
       console.log(
         `  REBIND channel#${item.channel.id} ${item.channel.name}: "${item.reboundFrom}" -> "${item.upstreamGroup}" (${item.via})`
@@ -919,24 +1045,83 @@ async function main() {
         local_group: item.localGroup,
       }
     }
-    const bindingsChanged =
-      JSON.stringify(eventualBindings(state.bindings, nextBindings)) !==
-      JSON.stringify(state.bindings || {})
+    const eventual = eventualBindings(state.bindings, nextBindings)
+    const nextSuspended = { ...stateSuspended }
+    for (const item of recoveries) {
+      delete nextSuspended[String(item.channel.id)]
+    }
+    for (const suspended of suspensions) {
+      const existing = stateSuspended[String(suspended.channelId)]
+      const group = suspended.group
+      const usableDescription =
+        existing && typeof existing.usable_description === 'string'
+          ? existing.usable_description
+          : Object.prototype.hasOwnProperty.call(usableGroups, group)
+            ? usableGroups[group]
+            : null
+      const autoIndex =
+        existing && Number.isInteger(existing.auto_index)
+          ? existing.auto_index
+          : autoGroups.indexOf(group)
+      nextSuspended[String(suspended.channelId)] = {
+        channel_name: suspended.channelName,
+        group,
+        reason: suspended.reason,
+        upstream_group:
+          state.bindings?.[String(suspended.channelId)]?.upstream_group || null,
+        usable_description: usableDescription,
+        auto_index: autoIndex,
+        suspended_at:
+          existing?.suspended_at || new Date().toISOString(),
+      }
+    }
+    for (const key of Object.keys(nextSuspended)) {
+      const stillSuspendedChannel = allUpstream.some(
+        (channel) => String(channel.id) === key && channel.status === 2
+      )
+      const suspendedNow = suspensions.some(
+        (item) => String(item.channelId) === key
+      )
+      if (!stillSuspendedChannel && !suspendedNow) delete nextSuspended[key]
+    }
+    const stateChanged =
+      JSON.stringify(eventual) !== JSON.stringify(state.bindings || {}) ||
+      JSON.stringify(nextSuspended) !== JSON.stringify(stateSuspended)
 
-    const suspendedGroups = new Set(suspensions.map((item) => item.group))
+    const hiddenGroups = new Set()
+    for (const suspended of suspensions) {
+      if (!effectiveBound.some((item) => item.localGroup === suspended.group)) {
+        hiddenGroups.add(suspended.group)
+      }
+    }
+    const restoredUsableDescriptions = []
+    const restoredAutoEntries = []
+    for (const item of recoveries) {
+      const meta = stateSuspended[String(item.channel.id)]
+      if (
+        meta?.usable_description &&
+        typeof meta.usable_description === 'string'
+      ) {
+        restoredUsableDescriptions.push([meta.group, meta.usable_description])
+      }
+      if (Number.isInteger(meta?.auto_index) && meta.auto_index >= 0) {
+        restoredAutoEntries.push({ group: meta.group, index: meta.auto_index })
+      }
+    }
     const hasMutations =
       ratioChanges.length > 0 ||
       modelPlan.changes.length > 0 ||
       channelUpdates.length > 0 ||
-      suspensions.length > 0
+      suspensions.length > 0 ||
+      recoveries.length > 0
 
     if (!options.apply) {
       console.log(
-        `preview only; ${hasMutations || bindingsChanged ? 'changes ready' : 'nothing to apply'}`
+        `preview only; ${hasMutations || stateChanged ? 'changes ready' : 'nothing to apply'}`
       )
       return
     }
-    if (!hasMutations && !bindingsChanged) {
+    if (!hasMutations && !stateChanged) {
       console.log('already in sync; nothing to apply')
       return
     }
@@ -967,6 +1152,7 @@ async function main() {
               ])
             ),
             bindings: state.bindings || {},
+            suspended: stateSuspended,
           },
           planned: {
             GroupRatio: targetRatios,
@@ -977,7 +1163,13 @@ async function main() {
               after: update.after,
             })),
             suspensions,
-            bindings: nextBindings,
+            recoveries: recoveries.map((item) => ({
+              channel: item.channel.id,
+              group: item.localGroup,
+              upstream_group: item.upstreamGroup,
+            })),
+            bindings: eventual,
+            suspended: nextSuspended,
           },
         },
         null,
@@ -987,19 +1179,29 @@ async function main() {
     )
     console.log(`backup written: ${options.backup}`)
 
-    if (suspensions.length > 0) {
+    if (suspensions.length > 0 || recoveries.length > 0) {
       const newUsable = { ...usableGroups }
-      for (const group of suspendedGroups) delete newUsable[group]
-      const newAuto = autoGroups.filter((group) => !suspendedGroups.has(group))
-      if (
-        !pricingValuesEqual(newUsable, usableGroups)
-      ) {
+      for (const group of hiddenGroups) delete newUsable[group]
+      for (const [group, description] of restoredUsableDescriptions) {
+        if (!(group in newUsable)) newUsable[group] = description
+      }
+      let newAuto = autoGroups.filter((group) => !hiddenGroups.has(group))
+      for (const entry of restoredAutoEntries) {
+        if (newAuto.includes(entry.group)) continue
+        const index = Math.min(entry.index, newAuto.length)
+        newAuto = [
+          ...newAuto.slice(0, index),
+          entry.group,
+          ...newAuto.slice(index),
+        ]
+      }
+      if (!pricingValuesEqual(newUsable, usableGroups)) {
         const updated = await api('/api/option/', {
           method: 'PUT',
           body: { key: 'UserUsableGroups', value: JSON.stringify(newUsable) },
         })
         if (updated.json?.success !== true) {
-          throw new Error(`failed to hide suspended groups: ${JSON.stringify(updated.json).slice(0, 200)}`)
+          throw new Error(`failed to update UserUsableGroups for suspensions/recoveries: ${JSON.stringify(updated.json).slice(0, 200)}`)
         }
       }
       if (!pricingValuesEqual(newAuto, autoGroups)) {
@@ -1008,7 +1210,7 @@ async function main() {
           body: { key: 'AutoGroups', value: JSON.stringify(newAuto) },
         })
         if (updated.json?.success !== true) {
-          throw new Error(`failed to remove suspended groups from AutoGroups: ${JSON.stringify(updated.json).slice(0, 200)}`)
+          throw new Error(`failed to update AutoGroups for suspensions/recoveries: ${JSON.stringify(updated.json).slice(0, 200)}`)
         }
       }
       for (const suspended of suspensions) {
@@ -1020,7 +1222,18 @@ async function main() {
           throw new Error(`failed to suspend channel ${suspended.channelId}: ${JSON.stringify(statusRes.json).slice(0, 200)}`)
         }
       }
-      console.log(`applied ${suspensions.length} suspension(s)`)
+      for (const item of recoveries) {
+        const statusRes = await api(`/api/channel/${item.channel.id}/status`, {
+          method: 'POST',
+          body: { status: 1 },
+        })
+        if (statusRes.json?.success !== true) {
+          throw new Error(`failed to recover channel ${item.channel.id}: ${JSON.stringify(statusRes.json).slice(0, 200)}`)
+        }
+      }
+      console.log(
+        `applied ${suspensions.length} suspension(s), ${recoveries.length} recovery(ies)`
+      )
     }
 
     if (ratioChanges.length > 0) {
@@ -1064,18 +1277,25 @@ async function main() {
     )
     if (ratioChanges.length > 0) {
       const afterRatios = JSON.parse(afterOptions.GroupRatio || '{}')
-      for (const item of effectiveBound) {
-        if (item.targetRatio === undefined) continue
-        if (Math.abs((afterRatios[item.localGroup] ?? NaN) - item.targetRatio) > 1e-9) {
-          throw new Error(`post-apply verification failed for group ${item.localGroup} (backup: ${options.backup})`)
+      for (const [group, target] of groupTargets) {
+        if (Math.abs((afterRatios[group] ?? NaN) - target) > 1e-9) {
+          throw new Error(`post-apply verification failed for group ${group} (backup: ${options.backup})`)
         }
       }
     }
     if (suspensions.length > 0) {
       const afterUsable = JSON.parse(afterOptions.UserUsableGroups || '{}')
-      for (const group of suspendedGroups) {
+      for (const group of hiddenGroups) {
         if (group in afterUsable) {
           throw new Error(`post-apply verification failed: suspended group ${group} still selectable`)
+        }
+      }
+    }
+    if (recoveries.length > 0) {
+      const afterUsable = JSON.parse(afterOptions.UserUsableGroups || '{}')
+      for (const [group] of restoredUsableDescriptions) {
+        if (!(group in afterUsable)) {
+          throw new Error(`post-apply verification failed: recovered group ${group} missing from UserUsableGroups`)
         }
       }
     }
@@ -1113,7 +1333,8 @@ async function main() {
             version: 1,
             updated_at: new Date().toISOString(),
             upstream_pricing_version: upstream.pricing_version || null,
-            bindings: nextBindings,
+            bindings: eventual,
+            suspended: nextSuspended,
           },
           null,
           2

@@ -163,8 +163,32 @@ test('resolveChannelBinding reports dead keys and ambiguous ties without applyin
     keyModels: ambiguousModels,
     localGroupRatio: 99, // matches neither target
   })
-  assert.equal(ambiguous.status, 'unresolved')
+  assert.equal(ambiguous.status, 'ambiguous')
   assert.match(ambiguous.reason, /ambiguous/)
+  assert.equal(ambiguous.candidates.length, 2)
+  assert.deepEqual(
+    ambiguous.candidates.map((candidate) => candidate.name).sort(),
+    ['g1', 'g2']
+  )
+})
+
+test('resolveChannelBinding resolves a rename+price change when other identical groups are claimed', () => {
+  const models = new Set(['a', 'b'])
+  const upstreamGroups = new Map([
+    ['codex - 优选渠道', { ratio: 0.1, models, fixedExprModels: [] }],
+    ['codex - 特惠渠道', { ratio: 0.06, models, fixedExprModels: [] }],
+    ['codex - renamed', { ratio: 0.2, models, fixedExprModels: [] }],
+  ])
+  const result = resolveChannelBinding({
+    channel: { models: 'a,b' },
+    upstreamGroups,
+    keyModels: new Set(['a', 'b']),
+    previousBinding: { upstream_group: 'codex - old' },
+    localGroupRatio: 99, // old ratio target no longer matches any candidate
+    excludeGroups: new Set(['codex - 优选渠道', 'codex - 特惠渠道']),
+  })
+  assert.equal(result.status, 'bound')
+  assert.equal(result.upstreamGroup, 'codex - renamed')
 })
 
 test('channel helpers recognise upstream channels and split model lists', () => {
