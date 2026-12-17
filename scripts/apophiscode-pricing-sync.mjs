@@ -785,6 +785,14 @@ async function main() {
       }
     }
     const effectiveBound = bound.filter((item) => item.targetRatio !== undefined)
+    const boundUpstreamNames = new Set(
+      effectiveBound.map((item) => item.upstreamGroup)
+    )
+    for (const name of upstreamGroups.keys()) {
+      if (!boundUpstreamNames.has(name)) {
+        notes.push(`upstream group "${name}" is not mapped to any active channel`)
+      }
+    }
     // Remove ratio items that were suspended this run from the target map.
     for (const suspended of suspensions) {
       if (
@@ -843,7 +851,7 @@ async function main() {
     )
 
     console.log(
-      `upstream pricing_version ${upstream?.pricing_version || 'unknown'} | groups=${upstreamGroups.size} | active upstream channels=${upstreamChannels.length}`
+      `[${new Date().toISOString()}] upstream pricing_version ${upstream?.pricing_version || 'unknown'} | groups=${upstreamGroups.size} | active upstream channels=${upstreamChannels.length}`
     )
     console.log(
       `bindings: resolved=${effectiveBound.length} (rebound=${rebound.length}, new=${newlyBound.length}) suspended=${suspensions.length}`
