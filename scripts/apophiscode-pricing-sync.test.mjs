@@ -2,10 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  buildGroupRatios,
   buildPricingDraft,
+  buildUpstreamGroupIndex,
+  channelModelNames,
   findUnknownUpstreamModelFields,
+  isUpstreamChannel,
+  planChannelPrune,
+  planModelPricing,
   pricingValuesEqual,
+  resolveChannelBinding,
   roundUpRatio,
 } from './apophiscode-pricing-sync.mjs'
 
@@ -44,52 +49,206 @@ test('roundUpRatio keeps two decimals and never drops below the 1.5x target', ()
   assert.throws(() => roundUpRatio(0.1, 1.5, 9))
 })
 
-test('buildGroupRatios maps groups, preserves builtins, and fails closed on missing upstream', () => {
-  const groupMap = [
-    { local: 'GPT-官方', upstream: 'codex - 官Key渠道' },
-    { local: '视频-Seedance', upstream: 'seedance - 视频渠道' },
-    { local: 'Gemini-按次', upstream: 'gemini - as', unsupported: 'group expr' },
-  ]
-  const upstreamRatios = {
-    'codex - 官Key渠道': 0.7,
-    'seedance - 视频渠道': 1,
-    'gemini - as': 1,
-  }
-  const plan = buildGroupRatios({
-    currentRatios: {
-      default: 1,
-      vip: 1,
-      svip: 1,
-      'GPT-官方': 0.7,
-      '视频-Seedance': 1,
-      'Gemini-按次': 0.05,
+test('buildUpstreamGroupIndex collects ratios, model sets and per-call expression groups', () => {
+  const index = buildUpstreamGroupIndex({
+    group_ratio: {
+      'codex - AstraFast': 0.12,
+      'gemini - as 按次': 1,
+      'bad group': 0,
     },
-    upstreamRatios,
-    groupMap,
-    multiplier: 1.5,
-    decimals: 2,
+    data: [
+      {
+        model_name: 'gpt-6.3-astra',
+        enable_groups: ['codex - AstraFast'],
+      },
+      {
+        model_name: 'gemini-3.8-flash',
+        enable_groups: ['gemini - as 按次'],
+        group_billing_exprs: { 'gemini - as 按次': 'tier("按次", fixed(0.0165))' },
+      },
+    ],
   })
-  assert.deepEqual(plan.errors, [])
-  assert.equal(plan.ratios.default, 1)
-  assert.equal(plan.ratios['GPT-官方'], 1.05)
-  assert.equal(plan.ratios['视频-Seedance'], 1.5)
-  assert.equal(plan.ratios['Gemini-按次'], 0.05)
+  assert.equal(index.size, 2)
+  assert.deepEqual([...index.get('codex - AstraFast').models], ['gpt-6.3-astra'])
+  assert.deepEqual(index.get('gemini - as 按次').fixedExprModels, [
+    'gemini-3.8-flash',
+  ])
+  assert.equal(index.has('bad group'), false)
+})
+
+test('resolveChannelBinding keeps a previous binding while the upstream group exists', () => {
+  const upstreamGroups = new Map([
+    ['codex - 官KEY渠道', { ratio: 5, models: new Set(['a']), fixedExprModels: [] }],
+  ])
+  const result = resolveChannelBinding({
+    channel: { models: 'a' },
+    upstreamGroups,
+    previousBinding: { upstream_group: 'codex - 官KEY渠道' },
+    localGroupRatio: 7.5,
+  })
+  assert.equal(result.status, 'bound')
+  assert.equal(result.upstreamGroup, 'codex - 官KEY渠道')
+  assert.equal(result.via, 'previous')
+})
+
+test('resolveChannelBinding rebinds a renamed group from live key models', () => {
+  const upstreamGroups = new Map([
+    ['codex - 官KEY渠道', { ratio: 5, models: new Set(['a', 'b', 'c']), fixedExprModels: [] }],
+    ['claude - 满血Max', { ratio: 1.2, models: new Set(['x']), fixedExprModels: [] }],
+  ])
+  const result = resolveChannelBinding({
+    channel: { models: 'a' },
+    upstreamGroups,
+    keyModels: new Set(['a', 'b']),
+    previousBinding: { upstream_group: 'codex - 官Key渠道' },
+    localGroupRatio: 7.5,
+  })
+  assert.equal(result.status, 'bound')
+  assert.equal(result.upstreamGroup, 'codex - 官KEY渠道')
+  assert.equal(result.via, 'key-models-subset+ratio')
+})
+
+test('resolveChannelBinding breaks identical model sets with the local ratio target', () => {
+  const models = new Set(['a', 'b'])
+  const upstreamGroups = new Map([
+    ['codex - 优选渠道', { ratio: 0.1, models, fixedExprModels: [] }],
+    ['codex - 特惠渠道', { ratio: 0.06, models, fixedExprModels: [] }],
+    ['codex - 满血Fast', { ratio: 0.3, models, fixedExprModels: [] }],
+  ])
+  const result = resolveChannelBinding({
+    channel: { models: 'a,b' },
+    upstreamGroups,
+    keyModels: new Set(['a', 'b']),
+    localGroupRatio: 0.45, // ceil(1.5 * 0.3)
+  })
+  assert.equal(result.status, 'bound')
+  assert.equal(result.upstreamGroup, 'codex - 满血Fast')
+  assert.equal(result.via, 'key-models-exact+ratio')
+})
+
+test('resolveChannelBinding uses channel models when the upstream key lists no models', () => {
+  const upstreamGroups = new Map([
+    ['seedance - 视频渠道', { ratio: 1, models: new Set(['v1', 'v2']), fixedExprModels: [] }],
+    ['grok - 视频渠道', { ratio: 1, models: new Set(['g1']), fixedExprModels: [] }],
+  ])
+  const result = resolveChannelBinding({
+    channel: { models: 'v1,v2' },
+    upstreamGroups,
+    keyModels: new Set(),
+    localGroupRatio: 1.5,
+  })
+  assert.equal(result.status, 'bound')
+  assert.equal(result.upstreamGroup, 'seedance - 视频渠道')
+  assert.equal(result.via, 'channel-models-exact+ratio')
+})
+
+test('resolveChannelBinding reports dead keys and ambiguous ties without applying changes', () => {
+  const dead = resolveChannelBinding({
+    channel: { models: 'a' },
+    upstreamGroups: new Map([
+      ['g', { ratio: 1, models: new Set(['a']), fixedExprModels: [] }],
+    ]),
+    keyForbidden: true,
+    localGroupRatio: 1.5,
+  })
+  assert.equal(dead.status, 'dead')
+
+  const ambiguousModels = new Set(['a'])
+  const ambiguous = resolveChannelBinding({
+    channel: { models: 'a' },
+    upstreamGroups: new Map([
+      ['g1', { ratio: 0.1, models: ambiguousModels, fixedExprModels: [] }],
+      ['g2', { ratio: 0.2, models: ambiguousModels, fixedExprModels: [] }],
+    ]),
+    keyModels: ambiguousModels,
+    localGroupRatio: 99, // matches neither target
+  })
+  assert.equal(ambiguous.status, 'unresolved')
+  assert.match(ambiguous.reason, /ambiguous/)
+})
+
+test('channel helpers recognise upstream channels and split model lists', () => {
+  assert.equal(
+    isUpstreamChannel({ base_url: 'https://speed.apophiscode.com' }),
+    true
+  )
+  assert.equal(
+    isUpstreamChannel({ base_url: 'https://token-plan-cn.xiaomimimo.com' }),
+    false
+  )
+  assert.deepEqual(channelModelNames({ models: 'a, b ,a,' }), ['a', 'b'])
+})
+
+test('planChannelPrune removes only models the upstream no longer offers', () => {
+  const plan = planChannelPrune({
+    localModels: ['a', 'claude-opus-5.5', 'b'],
+    expectedModels: new Set(['a', 'b']),
+  })
+  assert.deepEqual(plan.stale, ['claude-opus-5.5'])
+  assert.deepEqual(plan.nextModels, ['a', 'b'])
+})
+
+test('planModelPricing produces changes, skips unknowns and reports per-model errors', () => {
+  const entries = new Map([
+    [
+      'm1',
+      {
+        version: 'v1',
+        configured: { ModelRatio: 1, CompletionRatio: 2 },
+      },
+    ],
+    [
+      'm2',
+      {
+        version: 'v2',
+        configured: { ModelRatio: 3, CompletionRatio: 5 },
+      },
+    ],
+    [
+      'img',
+      {
+        version: 'v3',
+        configured: { ModelPrice: 0.1 },
+      },
+    ],
+    [
+      'missing-entry',
+      undefined,
+    ],
+  ])
+  const upstreamByModel = new Map([
+    [
+      'm1',
+      { model_name: 'm1', quota_type: 0, model_ratio: 2, completion_ratio: 4 },
+    ],
+    [
+      'm2',
+      { model_name: 'm2', quota_type: 0, model_ratio: 3, completion_ratio: 5 },
+    ],
+    [
+      'img',
+      { model_name: 'img', quota_type: 1, model_price: 0.14 },
+    ],
+    [
+      'bad',
+      { model_name: 'bad', quota_type: 0, model_ratio: 37.5, completion_ratio: 1 },
+    ],
+  ])
+  const plan = planModelPricing({
+    models: ['m1', 'm2', 'img', 'bad', 'absent'],
+    upstreamByModel,
+    entries,
+  })
   assert.equal(plan.changes.length, 2)
-  assert.ok(plan.warnings.some((w) => w.includes('Gemini-按次')))
-
-  const missing = buildGroupRatios({
-    currentRatios: { default: 1, 'GPT-官方': 0.7 },
-    upstreamRatios: {},
-    groupMap,
+  assert.equal(plan.changes[0].model_name, 'm1')
+  assert.deepEqual(plan.changes[0].pricing, {
+    ModelRatio: 2,
+    CompletionRatio: 4,
   })
-  assert.ok(missing.errors.some((e) => e.includes('codex - 官Key渠道')))
-
-  const unknownLocal = buildGroupRatios({
-    currentRatios: { default: 1, '匿名分组': 1 },
-    upstreamRatios,
-    groupMap,
-  })
-  assert.ok(unknownLocal.errors.some((e) => e.includes('匿名分组')))
+  assert.equal(plan.changes[1].model_name, 'img')
+  assert.deepEqual(plan.changes[1].pricing, { ModelPrice: 0.14 })
+  assert.equal(plan.errors.length, 1)
+  assert.match(plan.errors[0].message, /sentinel pricing/)
 })
 
 test('buildPricingDraft copies base prices and expressions verbatim', () => {
