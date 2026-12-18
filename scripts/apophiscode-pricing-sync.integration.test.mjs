@@ -50,6 +50,10 @@ function createGateway(initial) {
     ),
     channels: (initial.channels || []).map((channel) => ({ ...channel })),
     upstreamKeys: { ...(initial.upstreamKeys || {}) },
+    loginCount: 0,
+    refreshCount: 0,
+    refreshSerial: 1,
+    refreshToken: 'sid-test.secret-1',
   }
   const server = http.createServer((req, res) => {
     let raw = ''
@@ -61,15 +65,51 @@ function createGateway(initial) {
       const pathname = url.pathname
       const method = req.method
       const body = raw ? JSON.parse(raw) : null
-      const send = (status, payload) => {
-        res.writeHead(status, { 'content-type': 'application/json' })
+      const send = (status, payload, extraHeaders = {}) => {
+        res.writeHead(status, {
+          'content-type': 'application/json',
+          ...extraHeaders,
+        })
         res.end(JSON.stringify(payload))
       }
+      const refreshCookie = `new_api_refresh=${state.refreshToken}; Path=/api/user/auth; HttpOnly; Secure; SameSite=Strict`
       if (method === 'POST' && pathname === '/api/user/login') {
-        return send(200, {
-          success: true,
-          data: { access_token: 'test-token', user: { id: 1 } },
-        })
+        state.loginCount += 1
+        return send(
+          200,
+          {
+            success: true,
+            data: {
+              access_token: `access-${state.loginCount}`,
+              access_expires_at: Math.floor(Date.now() / 1000) + 900,
+              user: { id: 1 },
+            },
+          },
+          { 'set-cookie': refreshCookie }
+        )
+      }
+      if (method === 'POST' && pathname === '/api/user/auth/refresh') {
+        const cookie = String(req.headers.cookie || '')
+        if (!cookie.includes(`new_api_refresh=${state.refreshToken}`)) {
+          return send(401, { success: false, message: 'invalid refresh' })
+        }
+        state.refreshCount += 1
+        state.refreshSerial += 1
+        state.refreshToken = `sid-test.secret-${state.refreshSerial}`
+        return send(
+          200,
+          {
+            success: true,
+            data: {
+              access_token: `refresh-access-${state.refreshSerial}`,
+              access_expires_at: Math.floor(Date.now() / 1000) + 900,
+              user: { id: 1 },
+            },
+          },
+          {
+            'set-cookie': `new_api_refresh=${state.refreshToken}; Path=/api/user/auth; HttpOnly; Secure; SameSite=Strict`,
+          }
+        )
       }
       if (method === 'POST' && pathname === '/api/user/auth/logout') {
         return send(200, { success: true })
@@ -189,6 +229,8 @@ async function runSync({ gatewayUrl, upstreamUrl, dir, keysFile, apply = true })
     path.join(dir, 'bindings.json'),
     '--channel-keys',
     keysFile,
+    '--alerts',
+    path.join(dir, 'alerts.json'),
   ]
   if (apply) {
     args.push(
@@ -253,6 +295,7 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
       'codex - 特惠渠道': 0.06,
       'claude - kiro正价': 0.45,
       'grok - 视频渠道': 1,
+      'new - extra': 0.2,
     },
     models: [
       modelEntry({ model_name: 'gpt-a', model_ratio: 1, completion_ratio: 2, cache_ratio: 0.1, enable_groups: ['codex - 优选渠道', 'codex - 特惠渠道'] }),
@@ -260,6 +303,7 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
       modelEntry({ model_name: 'claude-1', model_ratio: 2, completion_ratio: 5, cache_ratio: 0.05, enable_groups: ['claude - kiro正价'] }),
       modelEntry({ model_name: 'claude-2', model_ratio: 1, completion_ratio: 5, cache_ratio: 0.05, enable_groups: ['claude - kiro正价'] }),
       modelEntry({ model_name: 'gv-1', model_ratio: 0.5, completion_ratio: 1, enable_groups: ['grok - 视频渠道'] }),
+      modelEntry({ model_name: 'extra-1', model_ratio: 1, completion_ratio: 2, enable_groups: ['new - extra'] }),
     ],
     keyModels: {
       k1: ['gpt-a', 'gpt-b'],
@@ -295,6 +339,7 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
     const keysFile = writeKeys(dir, gateway)
     let result = await runSync({ gatewayUrl: gpUrl, upstreamUrl: upUrl, dir, keysFile })
     assert.equal(result.code, 0, result.stderr)
+    assert.equal(gateway.state.loginCount, 1)
     let state = readState(dir)
     assert.deepEqual(Object.keys(state.bindings).sort(), ['1', '2', '3', '4'])
     assert.equal(state.bindings['1'].upstream_group, 'codex - 优选渠道')
@@ -304,6 +349,16 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
     assert.equal(gateway.state.channels.find((c) => c.id === 3).models, 'claude-1,claude-2')
     assert.equal(optionObject(gateway, 'GroupRatio')['语音-TTS'], 1)
     assert.equal(state.suspended && Object.keys(state.suspended).length, 0)
+    const alertsAfterFirst = JSON.parse(fs.readFileSync(path.join(dir, 'alerts.json'), 'utf8'))
+    assert.equal(alertsAfterFirst.last_run.ok, true)
+    const newGroupAlert = alertsAfterFirst.alerts.find(
+      (alert) => alert.id === 'upstream-new-group:new - extra'
+    )
+    assert.ok(newGroupAlert)
+    assert.equal(newGroupAlert.type, 'upstream_new_group')
+    assert.equal(newGroupAlert.data.ratio, 0.2)
+    assert.equal(newGroupAlert.data.target_ratio_if_1_5x, 0.3)
+    const firstSeen = newGroupAlert.first_seen
 
     // Upstream raises a ratio, renames two groups (one for identical model sets), and raises a model base price.
     upstream.state.groupRatios = {
@@ -311,6 +366,7 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
       'codex - 特惠新渠道': 0.12,
       'claude - kiro新渠道': 0.6,
       'grok - 视频渠道': 1,
+      'new - extra': 0.2,
     }
     upstream.state.models = upstream.state.models.map((model) => {
       const next = { ...model }
@@ -326,6 +382,7 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
 
     result = await runSync({ gatewayUrl: gpUrl, upstreamUrl: upUrl, dir, keysFile })
     assert.equal(result.code, 0, result.stderr)
+    assert.equal(gateway.state.loginCount, 1)
     assert.doesNotMatch(result.stdout, /SUSPEND/)
     state = readState(dir)
     assert.equal(state.bindings['1'].upstream_group, 'codex - 优选渠道')
@@ -337,6 +394,11 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
     assert.equal(ratios['Claude-Kiro'], 0.9)
     assert.equal(gateway.state.entries.get('gpt-a').configured.ModelRatio, 1.5)
     assert.deepEqual(optionObject(gateway, 'AutoGroups'), ['GPT-优选', 'GPT-特惠', 'Claude-Kiro', '视频-Grok'])
+    const alertsAfterSecond = JSON.parse(fs.readFileSync(path.join(dir, 'alerts.json'), 'utf8'))
+    const stillAlert = alertsAfterSecond.alerts.find(
+      (alert) => alert.id === 'upstream-new-group:new - extra'
+    )
+    assert.equal(stillAlert.first_seen, firstSeen)
   } finally {
     await close(gateway.server)
     await close(upstream.server)
@@ -385,8 +447,15 @@ test('suspends only a dead channel group and recovers it automatically when upst
 
     upstream.state.forbiddenKeys.delete('kb')
     upstream.state.groupRatios['group - b'] = 2.4
+    // Simulate an expired access token: the script must refresh the cached session instead of logging in again.
+    const authFile = path.join(dir, 'pricing-sync-auth.json')
+    const cachedAuth = JSON.parse(fs.readFileSync(authFile, 'utf8'))
+    cachedAuth.access_expires_at = 0
+    fs.writeFileSync(authFile, JSON.stringify(cachedAuth))
     result = await runSync({ gatewayUrl: gpUrl, upstreamUrl: upUrl, dir, keysFile })
     assert.equal(result.code, 0, result.stderr)
+    assert.equal(gateway.state.loginCount, 1)
+    assert.equal(gateway.state.refreshCount, 1)
     assert.match(result.stdout, /RECOVER channel#2/)
     assert.equal(gateway.state.channels.find((c) => c.id === 2).status, 1)
     assert.equal(optionObject(gateway, 'UserUsableGroups')['Group-B'], 'desc B')
@@ -439,6 +508,9 @@ test('refuses all changes when more than half of the upstream channels would be 
     assert.ok(gateway.state.channels.every((c) => c.status === 1))
     assert.deepEqual(Object.keys(optionObject(gateway, 'UserUsableGroups')).sort(), ['G1', 'G2', 'G3'])
     assert.equal(readState(dir), null)
+    const failureAlerts = JSON.parse(fs.readFileSync(path.join(dir, 'alerts.json'), 'utf8'))
+    assert.equal(failureAlerts.last_run.ok, false)
+    assert.match(failureAlerts.last_run.error, /refusing to apply/)
   } finally {
     await close(gateway.server)
     await close(upstream.server)

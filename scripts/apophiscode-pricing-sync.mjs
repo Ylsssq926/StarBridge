@@ -240,6 +240,8 @@ function parseArgs(argv) {
     backup: '',
     bindings: process.env.PRICING_SYNC_BINDINGS || '',
     channelKeys: process.env.PRICING_SYNC_CHANNEL_KEYS || '',
+    authCache: process.env.PRICING_SYNC_AUTH_CACHE || '',
+    alerts: process.env.PRICING_SYNC_ALERTS || '',
     verbose: false,
   }
   for (let i = 0; i < argv.length; i++) {
@@ -251,6 +253,8 @@ function parseArgs(argv) {
     else if (arg === '--backup') options.backup = argv[++i]
     else if (arg === '--bindings') options.bindings = argv[++i]
     else if (arg === '--channel-keys') options.channelKeys = argv[++i]
+    else if (arg === '--auth-cache') options.authCache = argv[++i]
+    else if (arg === '--alerts') options.alerts = argv[++i]
     else if (arg === '--verbose') options.verbose = true
     else throw new Error(`unknown argument: ${arg}`)
   }
@@ -286,11 +290,109 @@ function createApiClient(baseUrl, accessToken, userId) {
     } catch {
       json = { raw: text.slice(0, 200) }
     }
-    return { status: res.status, json }
+    return { status: res.status, json, headers: res.headers }
   }
 }
 
-async function adminLogin(baseUrl, username, password) {
+function readAuthCache(authCachePath) {
+  if (!authCachePath) return null
+  try {
+    const parsed = JSON.parse(fs.readFileSync(authCachePath, 'utf8'))
+    if (parsed && typeof parsed === 'object' && parsed.access_token) return parsed
+  } catch {
+    // Missing or corrupt cache just falls through to refresh/login.
+  }
+  return null
+}
+
+function writeAuthCache(authCachePath, data) {
+  if (!authCachePath) return
+  try {
+    fs.mkdirSync(path.dirname(path.resolve(authCachePath)), { recursive: true })
+    const tmp = `${authCachePath}.tmp`
+    fs.writeFileSync(
+      tmp,
+      JSON.stringify(
+        { version: 1, updated_at: new Date().toISOString(), ...data },
+        null,
+        2
+      ) + '\n',
+      { mode: 0o600 }
+    )
+    fs.renameSync(tmp, authCachePath)
+  } catch {
+    // Best effort: a missed write only costs a re-login.
+  }
+}
+
+function refreshCookieFromResponse(res) {
+  let cookies = []
+  if (typeof res.headers?.getSetCookie === 'function') {
+    cookies = res.headers.getSetCookie()
+  } else {
+    const single = res.headers?.get?.('set-cookie')
+    if (single) cookies = [single]
+  }
+  for (const cookie of cookies) {
+    const match = /(?:^|[;,\s])new_api_refresh=([^;,\s]+)/.exec(cookie)
+    if (match && match[1]) return decodeURIComponent(match[1])
+  }
+  return ''
+}
+
+async function adminLogin(baseUrl, username, password, authCachePath = '') {
+  const cached = readAuthCache(authCachePath)
+  const now = Math.floor(Date.now() / 1000)
+  if (
+    cached?.access_token &&
+    cached.user_id &&
+    Number(cached.access_expires_at) > now + 30
+  ) {
+    return {
+      api: createApiClient(baseUrl, cached.access_token, cached.user_id),
+      logout: async () => {},
+    }
+  }
+  if (cached?.refresh_token) {
+    try {
+      const res = await fetch(`${baseUrl}/api/user/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'user-agent': USER_AGENT,
+          origin: baseUrl,
+          cookie: `new_api_refresh=${cached.refresh_token}`,
+        },
+      })
+      const text = await res.text()
+      let json
+      try {
+        json = JSON.parse(text)
+      } catch {
+        json = null
+      }
+      if (res.ok && json?.success === true && json.data?.access_token) {
+        const userId = json.data.user?.id || cached.user_id
+        const refreshToken =
+          refreshCookieFromResponse(res) || cached.refresh_token
+        const expiresAt = Number(json.data.access_expires_at) || 0
+        writeAuthCache(authCachePath, {
+          user_id: userId,
+          access_token: json.data.access_token,
+          access_expires_at: expiresAt,
+          refresh_token: refreshToken,
+        })
+        if (userId) {
+          return {
+            api: createApiClient(baseUrl, json.data.access_token, userId),
+            logout: async () => {},
+          }
+        }
+      }
+    } catch {
+      // Fall through to password login.
+    }
+  }
   const api = createApiClient(baseUrl)
   const res = await api('/api/user/login', {
     method: 'POST',
@@ -304,26 +406,18 @@ async function adminLogin(baseUrl, username, password) {
   const token = res.json.data.access_token
   const userId = res.json.data.user?.id
   if (!userId) throw new Error('admin login returned no user id')
-  const authed = createApiClient(baseUrl, token, userId)
-  return {
-    api: authed,
-    logout: async () => {
-      try {
-        await fetch(`${baseUrl}/api/user/auth/logout`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'user-agent': USER_AGENT,
-            authorization: `Bearer ${token}`,
-            'new-api-user': String(userId),
-            origin: baseUrl,
-          },
-        })
-      } catch {
-        // Best effort: the wrapper also revokes stale automation sessions.
-      }
-    },
+  const refreshToken = refreshCookieFromResponse(res)
+  const accessExpiresAt = Number(res.json.data.access_expires_at) || 0
+  if (authCachePath && (refreshToken || accessExpiresAt)) {
+    writeAuthCache(authCachePath, {
+      user_id: userId,
+      access_token: token,
+      access_expires_at: accessExpiresAt,
+      refresh_token: refreshToken || '',
+    })
   }
+  const authed = createApiClient(baseUrl, token, userId)
+  return { api: authed, logout: async () => {} }
 }
 
 export async function fetchUpstreamPricing(url) {
@@ -532,6 +626,113 @@ export function planChannelPrune({ localModels, expectedModels }) {
   }
 }
 
+function readAlertsFile(alertsPath) {
+  if (!alertsPath) return []
+  try {
+    const parsed = JSON.parse(fs.readFileSync(alertsPath, 'utf8'))
+    return Array.isArray(parsed?.alerts) ? parsed.alerts : []
+  } catch {
+    return []
+  }
+}
+
+function writeAlertsFile(alertsPath, payload) {
+  fs.mkdirSync(path.dirname(path.resolve(alertsPath)), { recursive: true })
+  const tmp = `${alertsPath}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(payload, null, 2) + '\n', {
+    mode: 0o600,
+  })
+  fs.renameSync(tmp, alertsPath)
+}
+
+function recordFailureAlert(alertsPath, message) {
+  if (!alertsPath) return
+  let existing = null
+  try {
+    existing = JSON.parse(fs.readFileSync(alertsPath, 'utf8'))
+  } catch {
+    existing = null
+  }
+  writeAlertsFile(alertsPath, {
+    version: 1,
+    updated_at: new Date().toISOString(),
+    last_run: {
+      ok: false,
+      failed_at: new Date().toISOString(),
+      error: String(message).slice(0, 500),
+    },
+    alerts: Array.isArray(existing?.alerts) ? existing.alerts : [],
+  })
+}
+
+export function buildUpstreamGroupAlerts({
+  upstream,
+  upstreamGroups,
+  boundUpstreamNames,
+  multiplier = 1.5,
+  decimals = 2,
+  previousAlerts = [],
+}) {
+  const previous = new Map((previousAlerts || []).map((alert) => [alert?.id, alert]))
+  const now = new Date().toISOString()
+  const usable = upstream?.usable_group || {}
+  const alerts = []
+  for (const [name, info] of upstreamGroups) {
+    if (boundUpstreamNames.has(name)) continue
+    const previousAlert = previous.get(`upstream-new-group:${name}`)
+    const previousUnsupported = previous.get(
+      `upstream-unsupported-group:${name}`
+    )
+    if (info.fixedExprModels.length > 0) {
+      alerts.push({
+        id: `upstream-unsupported-group:${name}`,
+        type: 'upstream_unsupported_group',
+        severity: 'info',
+        status: 'open',
+        first_seen: previousUnsupported?.first_seen || now,
+        last_seen: now,
+        title: `上游分组使用按次计费表达式（暂不支持）: ${name}`,
+        detail: `该分组有 ${info.fixedExprModels.length} 个模型使用 group_billing_exprs（按次固定价）；当前网关不支持分组级表达式，脚本会跳过并保证该组不可售。`,
+        data: {
+          upstream_group: name,
+          ratio: info.ratio,
+          description: usable[name] || null,
+          fixed_expr_models: [...info.fixedExprModels],
+        },
+        suggested_action:
+          '无需立即处理；如需支持按次计费请参考 STARBRIDGE-CONCLUSIONS.local.md §2',
+      })
+      continue
+    }
+    let target = null
+    try {
+      target = roundUpRatio(info.ratio, multiplier, decimals)
+    } catch {
+      target = null
+    }
+    alerts.push({
+      id: `upstream-new-group:${name}`,
+      type: 'upstream_new_group',
+      severity: 'action',
+      status: 'open',
+      first_seen: previousAlert?.first_seen || now,
+      last_seen: now,
+      title: `上游出现未接入的新分组: ${name}`,
+      detail: `上游分组 ${name}：倍率 ${info.ratio}，${info.models.size} 个模型；当前没有活跃渠道绑定它。`,
+      data: {
+        upstream_group: name,
+        ratio: info.ratio,
+        target_ratio_if_1_5x: target,
+        description: usable[name] || null,
+        models: [...info.models].sort(),
+      },
+      suggested_action:
+        '确认需要接入时：① 在上游后台获取该分组 API Key；② 新建本地渠道（base_url https://speed.apophiscode.com，模型从 models 中挑选）并归入一个本地分组；③ 运行同步（下一轮会自动按 Key 模型集识别并把倍率写入）；④ 配置 UserUsableGroups/AutoGroups 描述。暂不接入则无需操作。',
+    })
+  }
+  return alerts
+}
+
 function loadBindings(bindingsPath) {
   if (!bindingsPath) return { version: 1, bindings: {} }
   try {
@@ -624,8 +825,21 @@ async function main() {
     (options.backup
       ? path.join(path.dirname(path.resolve(options.backup)), 'pricing-bindings.json')
       : '')
+  const authCachePath =
+    options.authCache ||
+    (bindingsPath
+      ? path.join(
+          path.dirname(path.resolve(bindingsPath)),
+          'pricing-sync-auth.json'
+        )
+      : '')
+  const alertsPath =
+    options.alerts ||
+    (bindingsPath
+      ? path.join(path.dirname(path.resolve(bindingsPath)), 'pricing-sync-alerts.json')
+      : '')
 
-  const session = await adminLogin(baseUrl, username, password)
+  const session = await adminLogin(baseUrl, username, password, authCachePath)
   const api = session.api
   try {
     const upstream = await fetchUpstreamPricing(options.upstream)
@@ -908,6 +1122,15 @@ async function main() {
         notes.push(`upstream group "${name}" is not mapped to any active channel`)
       }
     }
+    const previousAlerts = readAlertsFile(alertsPath)
+    const upstreamGroupAlerts = buildUpstreamGroupAlerts({
+      upstream,
+      upstreamGroups,
+      boundUpstreamNames,
+      multiplier: options.multiplier,
+      decimals: options.decimals,
+      previousAlerts,
+    })
     // Remove ratio items that were suspended this run from the target map.
     for (const suspended of suspensions) {
       if (
@@ -960,6 +1183,27 @@ async function main() {
         before: item.channel.models,
         after: prune.nextModels.join(','),
         removed: prune.stale,
+      })
+    }
+
+    const writeSuccessAlerts = () => {
+      if (!alertsPath) return
+      writeAlertsFile(alertsPath, {
+        version: 1,
+        updated_at: new Date().toISOString(),
+        last_run: {
+          ok: true,
+          upstream: options.upstream,
+          upstream_pricing_version: upstream.pricing_version || null,
+          active_upstream_channels: upstreamChannels.length,
+          resolved_channels: effectiveBound.length,
+          suspended_channels: suspensions.length,
+          recovered_channels: recoveries.length,
+          group_ratio_changes: ratioChanges.length,
+          model_pricing_changes: modelPlan.changes.length,
+          channel_model_prunes: channelUpdates.length,
+        },
+        alerts: upstreamGroupAlerts,
       })
     }
 
@@ -1116,12 +1360,14 @@ async function main() {
       recoveries.length > 0
 
     if (!options.apply) {
+      writeSuccessAlerts()
       console.log(
         `preview only; ${hasMutations || stateChanged ? 'changes ready' : 'nothing to apply'}`
       )
       return
     }
     if (!hasMutations && !stateChanged) {
+      writeSuccessAlerts()
       console.log('already in sync; nothing to apply')
       return
     }
@@ -1342,6 +1588,7 @@ async function main() {
         { mode: 0o600 }
       )
     }
+    writeSuccessAlerts()
     console.log('post-apply verification passed')
   } finally {
     await session.logout()
@@ -1367,6 +1614,15 @@ if (
   path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
 ) {
   main().catch((err) => {
+    const argv = process.argv.slice(2)
+    const alertsIndex = argv.indexOf('--alerts')
+    const alertsPath =
+      alertsIndex >= 0 ? argv[alertsIndex + 1] : process.env.PRICING_SYNC_ALERTS
+    try {
+      if (alertsPath) recordFailureAlert(alertsPath, err?.message || String(err))
+    } catch {
+      // Failure reporting must never mask the original error.
+    }
     console.error(err.message)
     process.exit(1)
   })
