@@ -424,6 +424,13 @@ export function RechargeFormCard({
                     })}
                   </div>
                 ) : null}
+                {hasStandardPaymentMethods && (
+                  <p className='text-muted-foreground text-xs leading-relaxed'>
+                    {t(
+                      'Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.'
+                    )}
+                  </p>
+                )}
                 {!hasStandardPaymentMethods && !hasWaffoPaymentMethods && (
                   <Alert>
                     <AlertDescription>

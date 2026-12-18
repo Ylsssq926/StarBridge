@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { SectionPageLayout } from '@/components/layout'
 import { useStatus } from '@/hooks/use-status'
@@ -36,6 +37,7 @@ import { DEFAULT_DISCOUNT_RATE, PAYMENT_TYPES } from './constants'
 import {
   useTopupInfo,
   usePayment,
+  usePaymentRefresh,
   useAffiliate,
   useRedemption,
   useCreemPayment,
@@ -73,12 +75,17 @@ export function Wallet(props: WalletProps) {
   const [paymentLoading, setPaymentLoading] = useState<string | null>(null)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [transferDialogOpen, setTransferDialogOpen] = useState(false)
-  const [billingDialogOpen, setBillingDialogOpen] = useState(false)
+  const [billingDialogOpen, setBillingDialogOpen] = useState(
+    Boolean(props.initialShowHistory)
+  )
   const [redemptionCode, setRedemptionCode] = useState('')
   const [creemDialogOpen, setCreemDialogOpen] = useState(false)
   const [selectedCreemProduct, setSelectedCreemProduct] =
     useState<CreemProduct | null>(null)
   const [showSubscriptionPanel, setShowSubscriptionPanel] = useState(true)
+  const [pendingPaymentTradeNo, setPendingPaymentTradeNo] = useState<
+    string | null
+  >(null)
 
   const { status } = useStatus()
   const { currency } = useSystemConfig()
@@ -96,6 +103,7 @@ export function Wallet(props: WalletProps) {
     processing,
     calculatePaymentAmount,
     processPayment,
+    lastOrderTradeNoRef,
   } = usePayment()
   const {
     affiliateLink,
@@ -110,9 +118,9 @@ export function Wallet(props: WalletProps) {
     useWaffoPancakePayment()
 
   // Fetch and refresh user data
-  const fetchUser = useCallback(async () => {
+  const fetchUser = useCallback(async (silent = false) => {
     try {
-      setUserLoading(true)
+      if (!silent) setUserLoading(true)
       const response = await getSelf()
       if (response.success && response.data) {
         setUser(response.data as UserWalletData)
@@ -121,17 +129,32 @@ export function Wallet(props: WalletProps) {
       // eslint-disable-next-line no-console
       console.error('Failed to fetch user data:', error)
     } finally {
-      setUserLoading(false)
+      if (!silent) setUserLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    fetchUser()
+    let cancelled = false
+
+    queueMicrotask(() => {
+      if (!cancelled) void fetchUser()
+    })
+
+    return () => {
+      cancelled = true
+    }
   }, [fetchUser])
+
+  const handleTopupSucceeded = useCallback(() => {
+    setPendingPaymentTradeNo(null)
+    toast.success(t('Balance updated successfully'))
+    void fetchUser(true)
+  }, [fetchUser, t])
+
+  usePaymentRefresh(pendingPaymentTradeNo, fetchUser, handleTopupSucceeded)
 
   useEffect(() => {
     if (props.initialShowHistory) {
-      setBillingDialogOpen(true)
       window.history.replaceState({}, '', window.location.pathname)
     }
   }, [props.initialShowHistory])
@@ -194,6 +217,7 @@ export function Wallet(props: WalletProps) {
   const handlePaymentConfirm = async () => {
     if (!selectedPaymentMethod) return
 
+    lastOrderTradeNoRef.current = null
     const success = await dispatchSelectedPayment(
       selectedPaymentMethod,
       topupAmount,
@@ -208,6 +232,10 @@ export function Wallet(props: WalletProps) {
     if (success) {
       setConfirmDialogOpen(false)
       await fetchUser()
+      const tradeNo = lastOrderTradeNoRef.current
+      if (tradeNo) {
+        setPendingPaymentTradeNo(tradeNo)
+      }
     }
   }
 
