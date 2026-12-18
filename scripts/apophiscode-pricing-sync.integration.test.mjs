@@ -220,11 +220,9 @@ function createUpstream(initial) {
   return { state, server }
 }
 
-async function runSync({ gatewayUrl, upstreamUrl, dir, keysFile, apply = true }) {
+async function runSync({ gatewayUrl, upstreamUrl, dir, keysFile, apply = true, lines = null }) {
   const args = [
     SYNC_SCRIPT,
-    '--upstream',
-    `${upstreamUrl}/api/pricing`,
     '--bindings',
     path.join(dir, 'bindings.json'),
     '--channel-keys',
@@ -232,6 +230,13 @@ async function runSync({ gatewayUrl, upstreamUrl, dir, keysFile, apply = true })
     '--alerts',
     path.join(dir, 'alerts.json'),
   ]
+  if (lines) {
+    const linesFile = path.join(dir, 'lines.json')
+    fs.writeFileSync(linesFile, JSON.stringify(lines))
+    args.push('--lines', linesFile)
+  } else {
+    args.push('--upstream', `${upstreamUrl}/api/pricing`)
+  }
   if (apply) {
     args.push(
       '--apply',
@@ -568,6 +573,63 @@ test('suspends an ambiguous rename and recovers once upstream resolves to one ca
   } finally {
     await close(gateway.server)
     await close(upstream.server)
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('fails over to a healthy upstream line and switches channel base_url, then fails back', async () => {
+  const backup = createUpstream({
+    groupRatios: { g1: 1 },
+    models: [modelEntry({ model_name: 'm1', enable_groups: ['g1'] })],
+    keyModels: { k1: ['m1'] },
+  })
+  const backupUrl = await listen(backup.server)
+  const gateway = createGateway({
+    groupRatio: { default: 1, G1: 1.5 },
+    usableGroups: { G1: 'desc' },
+    autoGroups: ['G1'],
+    entries: { m1: { ModelRatio: 1, CompletionRatio: 2 } },
+    channels: [
+      { id: 1, name: 'A', type: 1, status: 1, group: 'G1', base_url: 'http://127.0.0.1:1', models: 'm1' },
+    ],
+    upstreamKeys: { 1: 'k1' },
+  })
+  const gpUrl = await listen(gateway.server)
+  const primary = createUpstream({
+    groupRatios: { g1: 1 },
+    models: [modelEntry({ model_name: 'm1', enable_groups: ['g1'] })],
+    keyModels: { k1: ['m1'] },
+  })
+  const primaryUrl = await listen(primary.server)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pricing-sync-test-'))
+  try {
+    const keysFile = writeKeys(dir, gateway)
+    const deadLines = [
+      { name: 'primary', url: 'http://127.0.0.1:1' },
+      { name: 'backup', url: backupUrl },
+    ]
+    let result = await runSync({ gatewayUrl: gpUrl, upstreamUrl: null, dir, keysFile, lines: deadLines })
+    assert.equal(result.code, 0, result.stderr)
+    assert.match(result.stdout, /LINE-FAILOVER/)
+    assert.equal(gateway.state.channels.find((c) => c.id === 1).base_url, backupUrl)
+    let alerts = JSON.parse(fs.readFileSync(path.join(dir, 'alerts.json'), 'utf8'))
+    assert.ok(alerts.alerts.some((a) => a.type === 'upstream_line_failover'))
+    assert.equal(alerts.last_run.upstream_line, 'backup')
+
+    const healthyLines = [
+      { name: 'primary', url: primaryUrl },
+      { name: 'backup', url: backupUrl },
+    ]
+    result = await runSync({ gatewayUrl: gpUrl, upstreamUrl: null, dir, keysFile, lines: healthyLines })
+    assert.equal(result.code, 0, result.stderr)
+    assert.equal(gateway.state.channels.find((c) => c.id === 1).base_url, primaryUrl)
+    alerts = JSON.parse(fs.readFileSync(path.join(dir, 'alerts.json'), 'utf8'))
+    assert.ok(!alerts.alerts.some((a) => a.type === 'upstream_line_failover'))
+    assert.equal(alerts.last_run.upstream_line, 'primary')
+  } finally {
+    await close(gateway.server)
+    await close(backup.server)
+    await close(primary.server)
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })

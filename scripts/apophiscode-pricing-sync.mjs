@@ -35,6 +35,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const DEFAULT_UPSTREAM_URL = 'https://speed.apophiscode.com/api/pricing'
+const DEFAULT_UPSTREAM_LINES = [
+  { name: '亚洲加速线路', url: 'https://speed.apophiscode.com' },
+  { name: '香港加速线路', url: 'https://hk.apophiscode.com' },
+  { name: '默认线路', url: 'https://www.apophiscode.com' },
+  { name: '北美加速线路', url: 'https://9y5nrv.fast1.fly' },
+]
 const TASK_PLUGIN_KEY = 'apovideo'
 const UPSTREAM_HOST_MARKER = 'apophiscode.com'
 const USER_AGENT = 'starbridge-pricing-sync/1'
@@ -237,6 +243,8 @@ function parseArgs(argv) {
     multiplier: 1.5,
     decimals: 2,
     upstream: process.env.APOPHISCODE_PRICING_URL || DEFAULT_UPSTREAM_URL,
+    upstreamExplicit: Boolean(process.env.APOPHISCODE_PRICING_URL),
+    lines: process.env.PRICING_SYNC_LINES_FILE || '',
     backup: '',
     bindings: process.env.PRICING_SYNC_BINDINGS || '',
     channelKeys: process.env.PRICING_SYNC_CHANNEL_KEYS || '',
@@ -249,7 +257,10 @@ function parseArgs(argv) {
     if (arg === '--apply') options.apply = true
     else if (arg === '--multiplier') options.multiplier = Number(argv[++i])
     else if (arg === '--decimals') options.decimals = Number(argv[++i])
-    else if (arg === '--upstream') options.upstream = argv[++i]
+    else if (arg === '--upstream') {
+      options.upstream = argv[++i]
+      options.upstreamExplicit = true
+    } else if (arg === '--lines') options.lines = argv[++i]
     else if (arg === '--backup') options.backup = argv[++i]
     else if (arg === '--bindings') options.bindings = argv[++i]
     else if (arg === '--channel-keys') options.channelKeys = argv[++i]
@@ -438,6 +449,57 @@ export async function fetchUpstreamPricing(url) {
   return body
 }
 
+function normalizeOrigin(url) {
+  return new URL(url).origin
+}
+
+export function loadUpstreamLines(options) {
+  if (options.upstreamExplicit) {
+    return [{ name: 'custom', url: normalizeOrigin(options.upstream) }]
+  }
+  if (options.lines) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(options.lines, 'utf8'))
+      const list = Array.isArray(parsed) ? parsed : parsed?.lines
+      if (Array.isArray(list)) {
+        const lines = []
+        for (const item of list) {
+          if (!item || typeof item.url !== 'string' || !item.url.trim()) continue
+          try {
+            lines.push({
+              name: String(item.name || item.route || item.url),
+              url: normalizeOrigin(item.url.trim()),
+            })
+          } catch {
+            // Ignore malformed line entries.
+          }
+        }
+        if (lines.length > 0) return lines
+      }
+    } catch {
+      // Missing/corrupt line config falls back to the built-in order.
+    }
+  }
+  return DEFAULT_UPSTREAM_LINES.map((line) => ({ ...line }))
+}
+
+async function fetchUpstreamPricingWithLines(lines) {
+  const failures = []
+  for (const line of lines) {
+    try {
+      const upstream = await fetchUpstreamPricing(`${line.url}/api/pricing`)
+      return { upstream, line, failures }
+    } catch (err) {
+      failures.push({ name: line.name, url: line.url, error: err.message })
+    }
+  }
+  throw new Error(
+    `all upstream lines failed: ${failures
+      .map((item) => `${item.name} ${item.url} (${item.error})`)
+      .join('; ')}`
+  )
+}
+
 export function channelModelNames(channel) {
   return [
     ...new Set(
@@ -449,10 +511,17 @@ export function channelModelNames(channel) {
   ]
 }
 
-export function isUpstreamChannel(channel) {
-  return String(channel?.base_url || '')
-    .toLowerCase()
-    .includes(UPSTREAM_HOST_MARKER)
+export function isUpstreamChannel(channel, extraHosts = null) {
+  const raw = String(channel?.base_url || '').toLowerCase()
+  if (raw.includes(UPSTREAM_HOST_MARKER)) return true
+  if (extraHosts) {
+    try {
+      return extraHosts.has(new URL(raw).hostname.toLowerCase())
+    } catch {
+      return false
+    }
+  }
+  return false
 }
 
 export function buildUpstreamGroupIndex(upstream) {
@@ -783,12 +852,12 @@ async function probeKeyModels(upstreamOrigin, key) {
   }
 }
 
-async function updateChannelModels(api, channelId, modelsString) {
+async function updateChannel(api, channelId, patch) {
   const detail = await api(`/api/channel/${channelId}`)
   if (detail.json?.success !== true || !detail.json.data) {
     throw new Error(`failed to read channel ${channelId} for update`)
   }
-  const payload = { ...detail.json.data, models: modelsString }
+  const payload = { ...detail.json.data, ...patch }
   delete payload.status
   delete payload.key
   for (const field of [
@@ -804,9 +873,49 @@ async function updateChannelModels(api, channelId, modelsString) {
   const res = await api('/api/channel/', { method: 'PUT', body: payload })
   if (res.json?.success !== true) {
     throw new Error(
-      `failed to update channel ${channelId} models: ${JSON.stringify(res.json).slice(0, 200)}`
+      `failed to update channel ${channelId}: ${JSON.stringify(res.json).slice(0, 200)}`
     )
   }
+}
+
+async function updateChannelModels(api, channelId, modelsString) {
+  await updateChannel(api, channelId, { models: modelsString })
+}
+
+export function buildLineFailoverAlert({
+  activeLine,
+  preferredLine,
+  lineFailures = [],
+  lineSwitchUpdates = [],
+  previousAlerts = [],
+}) {
+  if (!lineFailures || lineFailures.length === 0) return []
+  const now = new Date().toISOString()
+  const id = `upstream-line-failover:${activeLine.name}`
+  const previous = (previousAlerts || []).find((alert) => alert?.id === id)
+  return [
+    {
+      id,
+      type: 'upstream_line_failover',
+      severity: 'warning',
+      status: 'open',
+      first_seen: previous?.first_seen || now,
+      last_seen: now,
+      title: `上游线路故障，已切换至 ${activeLine.name}`,
+      detail:
+        `失败线路：${lineFailures.map((item) => `${item.name} ${item.url} (${item.error})`).join('; ')}；` +
+        `当前使用 ${activeLine.name} ${activeLine.url}；${lineSwitchUpdates.length} 个渠道 base_url 指向该线路。` +
+        `首选线路：${preferredLine ? `${preferredLine.name} ${preferredLine.url}` : 'unknown'}`,
+      data: {
+        active_line: activeLine,
+        preferred_line: preferredLine || null,
+        failed_lines: lineFailures,
+        switched_channel_ids: lineSwitchUpdates.map((item) => item.channelId),
+      },
+      suggested_action:
+        '通常无需操作；首选线路恢复后脚本会自动切回并在下一轮清除此告警；如长时间停留在备用线路请检查上游线路状态。',
+    },
+  ]
 }
 
 async function main() {
@@ -842,8 +951,24 @@ async function main() {
   const session = await adminLogin(baseUrl, username, password, authCachePath)
   const api = session.api
   try {
-    const upstream = await fetchUpstreamPricing(options.upstream)
-    const upstreamOrigin = new URL(options.upstream).origin
+    const lines = loadUpstreamLines(options)
+    const {
+      upstream,
+      line: activeLine,
+      failures: lineFailures,
+    } = await fetchUpstreamPricingWithLines(lines)
+    const upstreamOrigin = activeLine.url
+    const lineHosts = new Set(
+      lines
+        .map((line) => {
+          try {
+            return new URL(line.url).hostname.toLowerCase()
+          } catch {
+            return ''
+          }
+        })
+        .filter(Boolean)
+    )
     const upstreamByModel = new Map()
     for (const model of upstream.data) {
       if (model?.model_name) upstreamByModel.set(model.model_name, model)
@@ -883,10 +1008,29 @@ async function main() {
     const state = loadBindings(bindingsPath)
     const keyMap = loadChannelKeys(options.channelKeys)
 
-    const allUpstream = allChannels.filter(isUpstreamChannel)
+    const allUpstream = allChannels.filter((channel) =>
+      isUpstreamChannel(channel, lineHosts)
+    )
     const upstreamChannels = allUpstream.filter(
       (channel) => channel.status === 1 || channel.status === 3
     )
+    const lineSwitchUpdates = []
+    for (const channel of upstreamChannels) {
+      let currentOrigin = String(channel.base_url || '')
+      try {
+        currentOrigin = normalizeOrigin(channel.base_url)
+      } catch {
+        // Keep raw value for the comparison below.
+      }
+      if (currentOrigin.toLowerCase() !== activeLine.url.toLowerCase()) {
+        lineSwitchUpdates.push({
+          channelId: channel.id,
+          channelName: channel.name,
+          before: channel.base_url,
+          after: activeLine.url,
+        })
+      }
+    }
     const stateSuspended =
       state.suspended && typeof state.suspended === 'object'
         ? state.suspended
@@ -1131,6 +1275,14 @@ async function main() {
       decimals: options.decimals,
       previousAlerts,
     })
+    const lineAlerts = buildLineFailoverAlert({
+      activeLine,
+      preferredLine: lines[0] || null,
+      lineFailures,
+      lineSwitchUpdates,
+      previousAlerts,
+    })
+    const allAlerts = [...upstreamGroupAlerts, ...lineAlerts]
     // Remove ratio items that were suspended this run from the target map.
     for (const suspended of suspensions) {
       if (
@@ -1193,8 +1345,10 @@ async function main() {
         updated_at: new Date().toISOString(),
         last_run: {
           ok: true,
-          upstream: options.upstream,
+          upstream: `${activeLine.url}/api/pricing`,
+          upstream_line: activeLine.name,
           upstream_pricing_version: upstream.pricing_version || null,
+          failed_lines: lineFailures.length,
           active_upstream_channels: upstreamChannels.length,
           resolved_channels: effectiveBound.length,
           suspended_channels: suspensions.length,
@@ -1202,8 +1356,9 @@ async function main() {
           group_ratio_changes: ratioChanges.length,
           model_pricing_changes: modelPlan.changes.length,
           channel_model_prunes: channelUpdates.length,
+          line_switches: lineSwitchUpdates.length,
         },
-        alerts: upstreamGroupAlerts,
+        alerts: allAlerts,
       })
     }
 
@@ -1239,6 +1394,16 @@ async function main() {
     for (const suspended of suspensions) {
       console.log(
         `  SUSPEND channel#${suspended.channelId} ${suspended.channelName} (${suspended.group}): ${suspended.reason}`
+      )
+    }
+    if (lineFailures.length > 0) {
+      console.log(
+        `  LINE-FAILOVER: ${lineFailures.map((item) => `${item.name} ${item.url} (${item.error})`).join('; ')} -> using ${activeLine.name} ${activeLine.url}`
+      )
+    }
+    if (lineSwitchUpdates.length > 0) {
+      console.log(
+        `line switches: ${lineSwitchUpdates.length} channel(s) -> ${activeLine.url}`
       )
     }
     console.log(`group ratio changes: ${ratioChanges.length}`)
@@ -1357,7 +1522,8 @@ async function main() {
       modelPlan.changes.length > 0 ||
       channelUpdates.length > 0 ||
       suspensions.length > 0 ||
-      recoveries.length > 0
+      recoveries.length > 0 ||
+      lineSwitchUpdates.length > 0
 
     if (!options.apply) {
       writeSuccessAlerts()
@@ -1399,9 +1565,17 @@ async function main() {
             ),
             bindings: state.bindings || {},
             suspended: stateSuspended,
+            channel_base_urls: Object.fromEntries(
+              lineSwitchUpdates.map((update) => [String(update.channelId), update.before])
+            ),
           },
           planned: {
             GroupRatio: targetRatios,
+            line_switches: lineSwitchUpdates.map((update) => ({
+              channel: update.channelId,
+              before: update.before,
+              after: update.after,
+            })),
             model_changes: modelPlan.changes.map((change) => change.model_name),
             channel_models: channelUpdates.map((update) => ({
               channel: update.channelId,
@@ -1482,6 +1656,15 @@ async function main() {
       )
     }
 
+    if (lineSwitchUpdates.length > 0) {
+      for (const update of lineSwitchUpdates) {
+        await updateChannel(api, update.channelId, { base_url: update.after })
+      }
+      console.log(
+        `applied ${lineSwitchUpdates.length} channel base_url switch(es) -> ${activeLine.url}`
+      )
+    }
+
     if (ratioChanges.length > 0) {
       const updated = await api('/api/option/', {
         method: 'PUT',
@@ -1557,16 +1740,29 @@ async function main() {
         }
       }
     }
-    if (channelUpdates.length > 0) {
+    if (channelUpdates.length > 0 || lineSwitchUpdates.length > 0) {
       const channelsAfter = await api('/api/channel/?p=0&page_size=200')
       const payloadAfter = channelsAfter.json?.data
       const listAfter = Array.isArray(payloadAfter)
         ? payloadAfter
         : payloadAfter?.items || []
-      const modelsAfter = new Map(listAfter.map((channel) => [channel.id, channel.models]))
+      const channelsAfterById = new Map(listAfter.map((channel) => [channel.id, channel]))
       for (const update of channelUpdates) {
-        if (modelsAfter.get(update.channelId) !== update.after) {
+        const channelAfter = channelsAfterById.get(update.channelId)
+        if (!channelAfter || channelAfter.models !== update.after) {
           throw new Error(`post-apply verification failed for channel ${update.channelId} models (backup: ${options.backup})`)
+        }
+      }
+      for (const update of lineSwitchUpdates) {
+        const channelAfter = channelsAfterById.get(update.channelId)
+        let afterBaseUrl = String(channelAfter?.base_url || '')
+        try {
+          afterBaseUrl = normalizeOrigin(channelAfter.base_url)
+        } catch {
+          // compare raw when the stored URL is malformed
+        }
+        if (afterBaseUrl.toLowerCase() !== update.after.toLowerCase()) {
+          throw new Error(`post-apply verification failed for channel ${update.channelId} base_url (backup: ${options.backup})`)
         }
       }
     }
