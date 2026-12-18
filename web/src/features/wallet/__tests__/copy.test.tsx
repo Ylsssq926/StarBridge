@@ -216,3 +216,83 @@ it('hides the shop guidance when redemption codes are disabled', () => {
     screen.queryByRole('link', { name: '前往小铺' })
   ).not.toBeInTheDocument()
 })
+
+it('shows the payment arrival hint when a standard payment method is available', async () => {
+  renderRechargeCard({
+    ...shopTopupInfo,
+    pay_methods: [{ name: '支付宝', type: 'alipay' }],
+  })
+
+  expect(
+    screen.getByText(
+      '在线支付到账可能延迟 1-2 分钟。请保持本页打开，到账后余额会自动刷新；如仍未更新，请刷新页面。请勿重复支付。'
+    )
+  ).toBeVisible()
+
+  await act(() => i18n.changeLanguage('en'))
+  expect(
+    screen.getByText(
+      'Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.'
+    )
+  ).toBeVisible()
+})
+
+it('refreshes billing history when the dialog is reopened', async () => {
+  const getSpy = vi.spyOn(api, 'get')
+  getSpy
+    .mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          total: 1,
+          items: [
+            {
+              id: 1,
+              user_id: 6,
+              status: 'pending',
+              amount: 10,
+              money: 10,
+              trade_no: 'order-refresh',
+              payment_method: 'alipay',
+              create_time: 1,
+            },
+          ],
+        },
+      },
+    })
+    .mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          total: 1,
+          items: [
+            {
+              id: 1,
+              user_id: 6,
+              status: 'success',
+              amount: 10,
+              money: 10,
+              trade_no: 'order-refresh',
+              payment_method: 'alipay',
+              create_time: 1,
+              complete_time: 2,
+            },
+          ],
+        },
+      },
+    })
+
+  const renderDialog = (open: boolean) => (
+    <I18nextProvider i18n={i18n}>
+      <BillingHistoryDialog open={open} onOpenChange={vi.fn()} />
+    </I18nextProvider>
+  )
+  const { rerender } = render(renderDialog(true))
+  expect(await screen.findByText('待确认')).toBeVisible()
+  expect(getSpy).toHaveBeenCalledTimes(1)
+
+  rerender(renderDialog(false))
+  rerender(renderDialog(true))
+  expect(await screen.findByText('成功')).toBeVisible()
+  expect(getSpy).toHaveBeenCalledTimes(2)
+})
