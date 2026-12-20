@@ -140,6 +140,23 @@ export function pricingValuesEqual(a, b) {
   )
 }
 
+function buildNumericPricingDraft(upstreamModel) {
+  const draft = {}
+  for (const [upstreamField, localField] of Object.entries(
+    UPSTREAM_NUMERIC_FIELDS
+  )) {
+    const value = upstreamModel[upstreamField]
+    if (value === undefined || value === null) continue
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+      throw new Error(
+        `model ${upstreamModel.model_name}: invalid upstream ${upstreamField}: ${value}`
+      )
+    }
+    draft[localField] = normalizeNumber(value)
+  }
+  return draft
+}
+
 export function buildPricingDraft(
   upstreamModel,
   { pluginKey = TASK_PLUGIN_KEY } = {}
@@ -187,28 +204,25 @@ export function buildPricingDraft(
         `model ${upstreamModel.model_name}: tiered_expr without billing_expr`
       )
     }
-    return {
-      draft: {
-        'billing_setting.billing_mode': 'tiered_expr',
-        'billing_setting.billing_expr': expression,
-      },
-      warnings,
+    const draft = {
+      'billing_setting.billing_mode': 'tiered_expr',
+      'billing_setting.billing_expr': expression,
     }
+    const sentinelRatio =
+      upstreamModel.model_ratio === 37.5 && upstreamModel.completion_ratio === 1
+    if (
+      !sentinelRatio &&
+      typeof upstreamModel.model_ratio === 'number' &&
+      upstreamModel.model_ratio > 0
+    ) {
+      const fallback = buildNumericPricingDraft(upstreamModel)
+      delete fallback.ModelPrice
+      Object.assign(draft, fallback)
+    }
+    return { draft, warnings }
   }
 
-  const draft = {}
-  for (const [upstreamField, localField] of Object.entries(
-    UPSTREAM_NUMERIC_FIELDS
-  )) {
-    const value = upstreamModel[upstreamField]
-    if (value === undefined || value === null) continue
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-      throw new Error(
-        `model ${upstreamModel.model_name}: invalid upstream ${upstreamField}: ${value}`
-      )
-    }
-    draft[localField] = normalizeNumber(value)
-  }
+  const draft = buildNumericPricingDraft(upstreamModel)
 
   const fixedPrice = upstreamModel.quota_type === 1 || (draft.ModelPrice ?? 0) > 0
   if (fixedPrice) {

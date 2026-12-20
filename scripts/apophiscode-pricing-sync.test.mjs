@@ -310,6 +310,24 @@ test('buildPricingDraft copies base prices and expressions verbatim', () => {
     'billing_setting.billing_expr': 'tier("base", p * 1 + c * 4)',
   })
 
+  const exprFallback = buildPricingDraft({
+    model_name: 'deepseek-flash',
+    quota_type: 0,
+    model_ratio: 0.15,
+    model_price: 0,
+    completion_ratio: 4,
+    cache_ratio: 0.02,
+    billing_mode: 'tiered_expr',
+    billing_expr: 'tier("base", p * 1 + c * 4 + cr * 0.02)',
+  })
+  assert.deepEqual(exprFallback.draft, {
+    'billing_setting.billing_mode': 'tiered_expr',
+    'billing_setting.billing_expr': 'tier("base", p * 1 + c * 4 + cr * 0.02)',
+    ModelRatio: 0.15,
+    CompletionRatio: 4,
+    CacheRatio: 0.02,
+  })
+
   const task = buildPricingDraft({
     model_name: 'video',
     quota_type: 0,

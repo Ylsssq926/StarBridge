@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星桥 StarBridge · 接入指南</title>
+<meta name="description" content="星桥 StarBridge 快速接入指南：一个 Key 接入文本、图像与视频模型。">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "MiSans", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; color: #0b1f36; background: linear-gradient(155deg, #feffff 0%, #f7fbff 55%, #edf5fd 100%); line-height: 1.7; }
+  a { color: #3b82c4; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 36px 20px 56px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }
+  header img { width: 38px; height: 38px; border-radius: 10px; }
+  .brand { font-size: 21px; font-weight: 800; letter-spacing: .02em; }
+  .brand small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .16em; color: #7a94ae; }
+  .kicker { color: #3b82c4; font-size: 14px; font-weight: 800; letter-spacing: .14em; }
+  h1 { margin: 10px 0 12px; font-size: clamp(34px, 7vw, 54px); line-height: 1.15; letter-spacing: -.03em; }
+  .lead { margin: 0 0 30px; font-size: 18px; color: #557594; }
+  h2 { margin: 34px 0 12px; font-size: 23px; }
+  .card { border: 1px solid rgba(59,130,196,.2); border-radius: 18px; background: rgba(255,255,255,.86); padding: 20px 22px; margin: 12px 0; box-shadow: 0 8px 22px rgba(31,87,140,.05); }
+  code { font-family: "Bahnschrift", "Cascadia Code", Consolas, monospace; background: #eef7ff; border: 1px solid rgba(59,130,196,.18); border-radius: 6px; padding: 1px 6px; }
+  pre { margin: 12px 0 0; padding: 14px 16px; border-radius: 14px; background: #0b1f36; color: #eaf5ff; overflow: auto; font-size: 13px; line-height: 1.6; }
+  ol, ul { padding-left: 22px; margin: 8px 0; }
+  li { margin: 5px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+  th, td { text-align: left; border-bottom: 1px solid rgba(59,130,196,.16); padding: 9px 8px; vertical-align: top; }
+  th { color: #557594; font-weight: 700; }
+  .note { color: #6d8aa5; font-size: 13px; }
+  footer { margin-top: 36px; padding-top: 18px; border-top: 1px solid rgba(59,130,196,.18); display: flex; flex-wrap: wrap; gap: 10px 18px; justify-content: space-between; color: #7b97b0; font-size: 13px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #eef7ff; border: 1px solid rgba(59,130,196,.22); color: #1d4c76; font-size: 13px; font-weight: 700; margin: 2px 4px 2px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="/brand/logo.png" alt="星桥 StarBridge">
+    <div class="brand">星桥 StarBridge<small>MULTIMODAL AI GATEWAY</small></div>
+  </header>
+
+  <div class="kicker">QUICKSTART</div>
+  <h1>一个 Key，接入文本、图像与视频。</h1>
+  <p class="lead">OpenAI 兼容接口，常见工具直接接。以下信息以站内当前页面为准。</p>
+
+  <h2>01 / 三步开始</h2>
+  <div class="card">
+    <ol>
+      <li>登录后创建令牌（API Key），选择要使用的分组，例如 <strong>国产-特价</strong>、<strong>国产-官方</strong>、<strong>图片-特价</strong> 或视频分组。</li>
+      <li>把 Base URL 填为 <code>https://zz.luelanai.cn/v1</code>，API Key 填刚创建的令牌。</li>
+      <li>在工具或代码里选择模型并发送请求。文本、图像、视频都走同一个 Base URL。</li>
+    </ol>
+    <div class="note">一个 Key 只能使用其所属分组内的模型；需要更多区域时创建对应分组的令牌。</div>
+  </div>
+
+  <h2>02 / 常用接口</h2>
+  <div class="card">
+    <table>
+      <tr><th>能力</th><th>请求</th><th>说明</th></tr>
+      <tr><td>对话 / 推理</td><td><code>POST /v1/chat/completions</code></td><td>OpenAI 兼容，也支持 <code>/v1/responses</code>、<code>/v1/messages</code></td></tr>
+      <tr><td>图像生成</td><td><code>POST /v1/images/generations</code></td><td>模型如 <code>gpt-image-2</code>；支持图像生成与编辑接口</td></tr>
+      <tr><td>视频生成</td><td><code>POST /v1/videos</code></td><td>提交任务后轮询 <code>GET /v1/videos/{id}</code>，内容在 <code>/v1/videos/{id}/content</code></td></tr>
+    </table>
+    <pre>curl https://zz.luelanai.cn/v1/chat/completions \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"你好"}]}'</pre>
+  </div>
+
+  <h2>03 / 常用工具</h2>
+  <div class="card">
+    <p>常见客户端只要支持 OpenAI 兼容（Base URL + API Key）即可接入：</p>
+    <div>
+      <span class="pill">Codex CLI</span>
+      <span class="pill">Claude Code</span>
+      <span class="pill">Cherry Studio</span>
+      <span class="pill">Chatbox</span>
+      <span class="pill">自写脚本 / SDK</span>
+    </div>
+    <p class="note">工具默认地址以对应工具版本为准；模型名需使用令牌所属分组中可用的模型。</p>
+  </div>
+
+  <h2>04 / 分组与价格（示例）</h2>
+  <div class="card">
+    <ul>
+      <li><strong>国产-特价</strong>：0.2×，DeepSeek / GLM / Kimi / MiniMax 等日常主力。</li>
+      <li><strong>国产-官方</strong>：0.75×，按官方价口径。</li>
+      <li><strong>图片-特价</strong>：0.75×，gpt-image-2 系列。</li>
+      <li><strong>视频-Seedance / 视频-MiniMax / 视频-Grok</strong>：1.5×，视频生成专用。</li>
+      <li><strong>GPT-特惠 / GPT-优选 / GPT-Astra</strong> 等低倍率分组：按用途选择。</li>
+    </ul>
+    <p class="note">以上仅为分组倍率示例。价格、倍率与可用模型可能因同步存在延迟，请以站内价格页与实际扣费为准。</p>
+  </div>
+
+  <h2>05 / 团队使用</h2>
+  <div class="card">
+    <ul>
+      <li>可开发票。</li>
+      <li>量大可先申请测试额度：先测模型效果，再测缓存与速度，合适再上量。</li>
+      <li>明码标价，用多少算多少；具体开票类型与测试额度以实际沟通确认为准。</li>
+    </ul>
+  </div>
+
+  <footer>
+    <span>星桥 StarBridge · 多模态 AI 中转站</span>
+    <span><a href="/pricing">价格与模型</a> · <a href="https://wzyp.cn/shop/TEL0QUI1" target="_blank" rel="noopener noreferrer">兑换码小铺</a> · <a href="https://luelanai.com" target="_blank" rel="noopener noreferrer">掠蓝</a></span>
+  </footer>
+  <p class="note">本页数据为示例，可能更新不及时；以站内实时页面和实际接口返回为准。</p>
+</div>
+</body>
+</html>
