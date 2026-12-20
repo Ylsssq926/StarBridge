@@ -37,6 +37,9 @@ export function SignUp() {
             {t('Create an account')}
           </h2>
           <p className='text-muted-foreground text-left text-sm sm:text-base'>
+            {t('Create an account, then grab an API key to start.')}
+          </p>
+          <p className='text-muted-foreground text-left text-sm sm:text-base'>
             {t('Already have an account?')}{' '}
             <Link
               to='/sign-in'

@@ -141,7 +141,7 @@ describe('overview setup guide', () => {
     ).toBeVisible()
     expect(
       screen.getByRole('heading', {
-        name: 'Build on your API gateway in minutes',
+        name: 'Start using StarBridge in three steps',
       })
     ).toBeVisible()
     await waitFor(() =>

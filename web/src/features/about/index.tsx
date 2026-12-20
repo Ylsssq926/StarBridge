@@ -17,97 +17,91 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { Construction } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { ArrowRight, BookOpen, Info } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
 import { RichContent } from '@/components/rich-content'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useStatus } from '@/hooks/use-status'
 import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getAboutContent } from './api'
 
-function EmptyAboutState() {
+function DefaultAboutContent() {
   const { t } = useTranslation()
-  const currentYear = new Date().getFullYear()
+  const { status } = useStatus()
+  const docsHref =
+    (status?.docs_link as string | undefined)?.trim() ||
+    '/brand/quickstart.html'
+  const docsIsExternal = /^https?:\/\//i.test(docsHref)
 
   return (
-    <div className='flex min-h-[60vh] items-center justify-center p-8'>
-      <div className='max-w-2xl space-y-6 text-center'>
-        <div className='flex justify-center'>
-          <Construction className='text-muted-foreground h-24 w-24' />
-        </div>
-        <div className='space-y-2'>
-          <h2 className='text-2xl font-bold'>{t('No About Content Set')}</h2>
-          <p className='text-muted-foreground'>
-            {t(
-              'The administrator has not configured any about content yet. You can set it in the settings page, supporting HTML or URL.'
-            )}
-          </p>
-        </div>
-        <div className='space-y-4 text-sm'>
-          <p>
-            {t('New API Project Repository:')}{' '}
-            <a
-              href='https://github.com/QuantumNous/new-api'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('https://github.com/QuantumNous/new-api')}
-            </a>
-          </p>
-          <p className='text-muted-foreground'>
-            <a
-              href='https://github.com/QuantumNous/new-api'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('NewAPI')}
-            </a>{' '}
-            © {currentYear}{' '}
-            <a
-              href='https://github.com/QuantumNous'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('QuantumNous')}
-            </a>{' '}
-            {t('| Based on')}{' '}
-            <a
-              href='https://github.com/songquanpeng/one-api'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('One API')}
-            </a>{' '}
-            © 2023{' '}
-            <a
-              href='https://github.com/songquanpeng'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('JustSong')}
-            </a>
-          </p>
-          <p className='text-muted-foreground'>
-            {t('This project must be used in compliance with the')}{' '}
-            <a
-              href='https://github.com/QuantumNous/new-api/blob/main/LICENSE'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('AGPL v3.0 License')}
-            </a>
-            .
-          </p>
-        </div>
+    <div className='mx-auto max-w-4xl py-8 md:py-12'>
+      <div className='max-w-2xl'>
+        <p className='text-primary text-xs font-semibold tracking-[0.16em] uppercase'>
+          {t('About')}
+        </p>
+        <h1 className='mt-2 text-3xl leading-tight font-bold tracking-tight md:text-4xl'>
+          {t('About StarBridge')}
+        </h1>
+        <p className='text-muted-foreground mt-4 text-base leading-relaxed'>
+          {t(
+            'StarBridge is a multimodal AI gateway that connects text, image, and video models behind one address and one API key.'
+          )}
+        </p>
+      </div>
+
+      <div className='mt-5 flex flex-wrap gap-2'>
+        <Badge variant='secondary'>{t('One key, all modalities')}</Badge>
+        <Badge variant='secondary'>{t('Invoices available')}</Badge>
+        <Badge variant='secondary'>{t('Test credits on request')}</Badge>
+      </div>
+
+      <div className='border-border/60 bg-muted/20 mt-8 flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-4 sm:px-5'>
+        <Button
+          className='h-10 rounded-xl px-4'
+          render={<Link to='/pricing' />}
+        >
+          {t('View Pricing')}
+          <ArrowRight className='size-3.5' aria-hidden='true' />
+        </Button>
+        <Button
+          variant='outline'
+          className='h-10 rounded-xl px-4'
+          render={<Link to='/sign-up' />}
+        >
+          {t('Sign up and get started')}
+        </Button>
+        {docsIsExternal ? (
+          <Button
+            variant='ghost'
+            className='h-10 rounded-xl px-3'
+            render={
+              <a href={docsHref} target='_blank' rel='noopener noreferrer' />
+            }
+          >
+            <BookOpen className='size-4' aria-hidden='true' />
+            {t('Getting started guide')}
+          </Button>
+        ) : (
+          <Button
+            variant='ghost'
+            className='h-10 rounded-xl px-3'
+            render={<Link to={docsHref} />}
+          >
+            <BookOpen className='size-4' aria-hidden='true' />
+            {t('Getting started guide')}
+          </Button>
+        )}
+        <span className='text-muted-foreground inline-flex items-center gap-1.5 text-xs'>
+          <Info className='size-3.5' aria-hidden='true' />
+          {t('Prices and models may update with a delay; refer to the site.')}
+        </span>
       </div>
     </div>
   )
@@ -141,7 +135,7 @@ export function About() {
   if (!hasContent) {
     return (
       <PublicLayout>
-        <EmptyAboutState />
+        <DefaultAboutContent />
       </PublicLayout>
     )
   }

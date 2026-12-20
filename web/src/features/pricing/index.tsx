@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Lightbulb } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -202,6 +203,36 @@ export function Pricing() {
               className='mx-auto mt-4 max-w-2xl sm:mt-6'
             />
           </header>
+
+          <div className='border-border/60 bg-card/75 mb-5 rounded-2xl border px-4 py-4 sm:px-5'>
+            <div className='flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4'>
+              <p className='flex items-center gap-2 text-sm font-semibold'>
+                <Lightbulb
+                  className='text-primary size-4 shrink-0'
+                  aria-hidden='true'
+                />
+                {t('Not sure which model to pick?')}
+              </p>
+              <p className='text-muted-foreground text-xs leading-relaxed'>
+                {t(
+                  'Prices and models may update with a delay; refer to the site.'
+                )}
+              </p>
+            </div>
+            <div className='text-muted-foreground mt-3 grid gap-2 text-xs leading-relaxed sm:grid-cols-3 sm:gap-4'>
+              <p>
+                {t(
+                  'Chat and writing: start with lower-priced models in the group you use.'
+                )}
+              </p>
+              <p>
+                {t('Coding: Claude, GPT, and DeepSeek are common choices.')}
+              </p>
+              <p>
+                {t('Images and video: filter by pricing type or group first.')}
+              </p>
+            </div>
+          </div>
 
           <div className='grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]'>
             <PricingSidebar

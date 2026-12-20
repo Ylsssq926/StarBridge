@@ -50,6 +50,9 @@ export function SignIn() {
                 .
               </p>
             )}
+          <p className='text-muted-foreground text-left text-sm sm:text-base'>
+            {t('Sign in to manage API keys, balance, and usage.')}
+          </p>
         </div>
 
         <UserAuthForm redirectTo={redirect} />
