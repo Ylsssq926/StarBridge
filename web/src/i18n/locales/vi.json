@@ -7875,6 +7875,13 @@
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom",
-    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "Thanh toán trực tuyến có thể mất 1–2 phút để được ghi có. Hãy giữ trang này mở; số dư sẽ tự động cập nhật. Nếu vẫn chưa thay đổi, hãy tải lại trang. Vui lòng không thanh toán hai lần."
+    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "Thanh toán trực tuyến có thể mất 1–2 phút để được ghi có. Hãy giữ trang này mở; số dư sẽ tự động cập nhật. Nếu vẫn chưa thay đổi, hãy tải lại trang. Vui lòng không thanh toán hai lần.",
+    "Multimodal AI Gateway": "Cổng AI đa phương thức",
+    "One key, all modalities": "Một Key, mọi phương thức",
+    "Text, image and video models in one place.": "Mô hình văn bản, hình ảnh và video tại một nơi.",
+    "Domestic models from 0.2×": "Mô hình nội địa từ 0.2×",
+    "Fast first token and prompt caching": "Token đầu phản hồi nhanh và cache prompt",
+    "Invoices and volume test credits available": "Xuất hóa đơn và tặng hạn mức thử nghiệm cho đơn hàng lớn",
+    "Prices and models may update with a delay; refer to the site.": "Giá và mô hình có thể cập nhật chậm; vui lòng tham khảo trên trang."
   }
 }

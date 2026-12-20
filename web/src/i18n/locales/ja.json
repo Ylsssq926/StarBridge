@@ -7875,6 +7875,13 @@
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V 4",
     "Zoom": "ズーム",
-    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "オンライン決済の反映には 1〜2 分かかる場合があります。このページを開いたままにすると、反映後に残高が自動更新されます。更新されない場合はページを再読み込みしてください。二重に支払わないでください。"
+    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "オンライン決済の反映には 1〜2 分かかる場合があります。このページを開いたままにすると、反映後に残高が自動更新されます。更新されない場合はページを再読み込みしてください。二重に支払わないでください。",
+    "Multimodal AI Gateway": "マルチモーダル AI ゲートウェイ",
+    "One key, all modalities": "1 つの Key で、すべてのモダリティへ",
+    "Text, image and video models in one place.": "テキスト・画像・動画モデルを 1 か所に。",
+    "Domestic models from 0.2×": "中国系モデルは 0.2× から",
+    "Fast first token and prompt caching": "ストリーミングの初回応答が速く、プロンプトキャッシュも適用",
+    "Invoices and volume test credits available": "請求書発行対応・大量利用時のテストクレジットあり",
+    "Prices and models may update with a delay; refer to the site.": "価格やモデルは更新が遅れる場合があります。サイトの表示をご確認ください。"
   }
 }
