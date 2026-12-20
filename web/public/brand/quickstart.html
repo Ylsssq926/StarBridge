@@ -3,63 +3,119 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>星桥 StarBridge · 接入指南</title>
+<title>星桥 StarBridge · 新手接入指南</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/brand/avatar-256.png">
-<meta name="description" content="星桥 StarBridge 快速接入指南：一个 Key 接入文本、图像与视频模型。">
+<meta name="description" content="星桥 StarBridge 新手指南：三步接入文本、图像与视频模型，一个 Key 即可开始。">
 <style>
+  :root { --ink: #0b1f36; --muted: #5b7692; --line: rgba(56, 130, 196, .18); --accent: #2f7fd4; --accent-soft: #eef7ff; --card: rgba(255, 255, 255, .88); }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #eaf3fc; --muted: #9db3c8; --line: rgba(125, 190, 255, .16); --accent: #7cb8ff; --accent-soft: rgba(76, 145, 220, .14); --card: rgba(20, 31, 44, .86); }
+    body { background: linear-gradient(155deg, #101a25 0%, #0c141d 100%) !important; }
+    pre { background: #09111a !important; }
+    .btn-primary { background: #3f8fe6 !important; color: #fff !important; }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "MiSans", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; color: #0b1f36; background: linear-gradient(155deg, #feffff 0%, #f7fbff 55%, #edf5fd 100%); line-height: 1.7; }
-  a { color: #3b82c4; }
-  .wrap { max-width: 920px; margin: 0 auto; padding: 36px 20px 56px; }
-  header { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }
+  body { margin: 0; font-family: "MiSans", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; color: var(--ink); background: linear-gradient(155deg, #feffff 0%, #f6fbff 55%, #eaf4ff 100%); line-height: 1.7; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 28px 20px 56px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 34px; }
+  .brand-wrap { display: flex; align-items: center; gap: 12px; }
   header img { width: 38px; height: 38px; border-radius: 10px; }
-  .brand { font-size: 21px; font-weight: 800; letter-spacing: .02em; }
-  .brand small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .16em; color: #7a94ae; }
-  .kicker { color: #3b82c4; font-size: 14px; font-weight: 800; letter-spacing: .14em; }
-  .intro { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
-  .intro-avatar { width: 148px; height: 148px; border-radius: 50%; object-fit: cover; border: 5px solid #fff; box-shadow: 0 16px 36px rgba(31,87,140,.16); flex: none; }
-  h1 { margin: 10px 0 12px; font-size: clamp(34px, 7vw, 54px); line-height: 1.15; letter-spacing: -.03em; }
-  .lead { margin: 0 0 30px; font-size: 18px; color: #557594; }
-  .intro .lead { margin-bottom: 0; }
-  @media (max-width: 640px) { .intro { flex-direction: column; align-items: flex-start; } .intro-avatar { width: 110px; height: 110px; } }
-  h2 { margin: 34px 0 12px; font-size: 23px; }
-  .card { border: 1px solid rgba(59,130,196,.2); border-radius: 18px; background: rgba(255,255,255,.86); padding: 20px 22px; margin: 12px 0; box-shadow: 0 8px 22px rgba(31,87,140,.05); }
-  code { font-family: "Bahnschrift", "Cascadia Code", Consolas, monospace; background: #eef7ff; border: 1px solid rgba(59,130,196,.18); border-radius: 6px; padding: 1px 6px; }
-  pre { margin: 12px 0 0; padding: 14px 16px; border-radius: 14px; background: #0b1f36; color: #eaf5ff; overflow: auto; font-size: 13px; line-height: 1.6; }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: .02em; }
+  .brand small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .16em; color: var(--muted); }
+  nav { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 14px; font-weight: 600; }
+  .kicker { color: var(--accent); font-size: 13px; font-weight: 800; letter-spacing: .16em; }
+  .intro { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 12px; }
+  .intro-avatar { width: 136px; height: 136px; border-radius: 50%; object-fit: cover; border: 5px solid #fff; box-shadow: 0 16px 36px rgba(31, 87, 140, .16); flex: none; }
+  h1 { margin: 10px 0 12px; font-size: clamp(30px, 5.4vw, 46px); line-height: 1.16; letter-spacing: -.03em; text-wrap: balance; }
+  .intro > div { min-width: 0; }
+  .lead { margin: 0; font-size: 17px; color: var(--muted); }
+  .quick-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+  .quick-meta span { padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--line); color: var(--accent); font-size: 12px; font-weight: 700; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; padding: 9px 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 700; font-size: 14px; cursor: pointer; }
+  .btn:hover { text-decoration: none; border-color: var(--accent); }
+  .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
+  @media (max-width: 640px) { .intro { flex-direction: column; align-items: flex-start; } .intro-avatar { width: 104px; height: 104px; } }
+  h2 { margin: 34px 0 12px; font-size: 22px; letter-spacing: -.01em; }
+  .card { border: 1px solid var(--line); border-radius: 18px; background: var(--card); padding: 20px 22px; margin: 12px 0; box-shadow: 0 8px 22px rgba(31, 87, 140, .05); }
+  code { font-family: "Bahnschrift", "Cascadia Code", Consolas, monospace; background: var(--accent-soft); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; word-break: break-all; }
+  pre { margin: 10px 0 0; padding: 14px 16px; border-radius: 14px; background: #0b1f36; color: #eaf5ff; overflow: auto; font-size: 13px; line-height: 1.6; }
   ol, ul { padding-left: 22px; margin: 8px 0; }
-  li { margin: 5px 0; }
+  li { margin: 6px 0; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
-  th, td { text-align: left; border-bottom: 1px solid rgba(59,130,196,.16); padding: 9px 8px; vertical-align: top; }
-  th { color: #557594; font-weight: 700; }
-  .note { color: #6d8aa5; font-size: 13px; }
-  footer { margin-top: 36px; padding-top: 18px; border-top: 1px solid rgba(59,130,196,.18); display: flex; flex-wrap: wrap; gap: 10px 18px; justify-content: space-between; color: #7b97b0; font-size: 13px; }
-  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #eef7ff; border: 1px solid rgba(59,130,196,.22); color: #1d4c76; font-size: 13px; font-weight: 700; margin: 2px 4px 2px 0; }
+  th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 9px 8px; vertical-align: top; }
+  th { color: var(--muted); font-weight: 700; }
+  .note { color: var(--muted); font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--line); }
+  .row code { background: transparent; border: 0; padding: 0; }
+  .copy { flex: none; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--accent); font-size: 12px; font-weight: 700; cursor: pointer; }
+  .copy:hover { border-color: var(--accent); }
+  .steps { list-style: none; padding-left: 0; counter-reset: step; }
+  .steps li { counter-increment: step; display: flex; gap: 12px; align-items: flex-start; margin: 12px 0; }
+  .steps li::before { content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line); font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+  footer { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px 18px; justify-content: space-between; color: var(--muted); font-size: 13px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--line); color: var(--ink); font-size: 13px; font-weight: 600; margin: 2px 4px 2px 0; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <img src="/brand/logo.png" alt="星桥 StarBridge">
-    <div class="brand">星桥 StarBridge<small>MULTIMODAL AI GATEWAY</small></div>
+    <a class="brand-wrap" href="/">
+      <img src="/brand/logo.png" alt="星桥 StarBridge">
+      <span class="brand">星桥 StarBridge<small>MULTIMODAL AI GATEWAY</small></span>
+    </a>
+    <nav aria-label="快捷链接">
+      <a href="/pricing">模型与价格</a>
+      <a href="/keys">我的 API Keys</a>
+      <a href="/">返回首页</a>
+    </nav>
   </header>
 
   <div class="intro">
     <div>
       <div class="kicker">QUICKSTART</div>
       <h1>一个 Key，接入文本、图像与视频。</h1>
-      <p class="lead">OpenAI 兼容接口，常见工具直接接。以下信息以站内当前页面为准。</p>
+      <p class="lead">不需要先研究 API。照着下面三步做，第一次调用几分钟就能跑通。</p>
+      <div class="quick-meta">
+        <span>三步开始</span>
+        <span>支付宝充值</span>
+        <span>可开发票</span>
+        <span>支持常用客户端</span>
+      </div>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="/sign-up">注册开始使用</a>
+        <a class="btn" href="/pricing">查看模型与价格</a>
+      </div>
     </div>
     <img class="intro-avatar" src="/brand/avatar-v2.png" alt="">
   </div>
 
   <h2>01 / 三步开始</h2>
   <div class="card">
-    <ol>
-      <li>登录后创建令牌（API Key），选择要使用的分组，例如 <strong>国产-特价</strong>、<strong>国产-官方</strong>、<strong>图片-特价</strong> 或视频分组。</li>
-      <li>把 Base URL 填为 <code>https://zz.luelanai.cn/v1</code>，API Key 填刚创建的令牌。</li>
-      <li>在工具或代码里选择模型并发送请求。文本、图像、视频都走同一个 Base URL。</li>
+    <ol class="steps">
+      <li>
+        <div>
+          <strong>注册并登录。</strong>用邮箱接收验证码，设置密码即可。
+        </div>
+      </li>
+      <li>
+        <div>
+          <strong>创建 API Key。</strong>进入 <a href="/keys">API Keys</a> 新建一个 Key，选择要使用的分组，例如 <strong>国产-特价</strong>、<strong>国产-官方</strong>、<strong>图片-特价</strong> 或视频分组。分组决定你能调用哪些模型、按什么倍率计费。
+        </div>
+      </li>
+      <li>
+        <div>
+          <strong>填入 Base URL 和 Key。</strong>把下面的地址和刚创建的 Key 填进你的客户端或代码，然后选择分组里可用的模型发送请求。
+        </div>
+      </li>
     </ol>
-    <div class="note">一个 Key 只能使用其所属分组内的模型；需要更多区域时创建对应分组的令牌。</div>
+    <div class="row">
+      <div><span class="note">Base URL：</span><code id="base-url">https://zz.luelanai.cn/v1</code></div>
+      <button class="copy" type="button" data-copy-target="base-url">复制</button>
+    </div>
+    <p class="note" style="margin-top:12px;">一个 Key 只能使用其所属分组内的模型；需要更多区域时创建对应分组的 Key。</p>
   </div>
 
   <h2>02 / 常用接口</h2>
@@ -70,7 +126,11 @@
       <tr><td>图像生成</td><td><code>POST /v1/images/generations</code></td><td>模型如 <code>gpt-image-2</code>；支持图像生成与编辑接口</td></tr>
       <tr><td>视频生成</td><td><code>POST /v1/videos</code></td><td>提交任务后轮询 <code>GET /v1/videos/{id}</code>，内容在 <code>/v1/videos/{id}/content</code></td></tr>
     </table>
-    <pre>curl https://zz.luelanai.cn/v1/chat/completions \
+    <div class="row">
+      <span class="note">开发者最简示例（把 <code>YOUR_KEY</code> 换成你的 API Key）</span>
+      <button class="copy" type="button" data-copy-target="curl-example">复制 curl</button>
+    </div>
+    <pre id="curl-example">curl https://zz.luelanai.cn/v1/chat/completions \
   -H "Authorization: Bearer YOUR_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model":"deepseek-flash","messages":[{"role":"user","content":"你好"}]}'</pre>
@@ -83,10 +143,11 @@
       <span class="pill">Codex CLI</span>
       <span class="pill">Claude Code</span>
       <span class="pill">Cherry Studio</span>
+      <span class="pill">CC Switch</span>
       <span class="pill">Chatbox</span>
       <span class="pill">自写脚本 / SDK</span>
     </div>
-    <p class="note">工具默认地址以对应工具版本为准；模型名需使用令牌所属分组中可用的模型。</p>
+    <p class="note">不同工具的默认地址格式可能不同，以对应工具版本为准；模型名需使用 Key 所属分组里可用的模型。</p>
   </div>
 
   <h2>04 / 分组与价格（示例）</h2>
@@ -98,23 +159,41 @@
       <li><strong>视频-Seedance / 视频-MiniMax / 视频-Grok</strong>：1.5×，视频生成专用。</li>
       <li><strong>GPT-特惠 / GPT-优选 / GPT-Astra</strong> 等低倍率分组：按用途选择。</li>
     </ul>
-    <p class="note">以上仅为分组倍率示例。价格、倍率与可用模型可能因同步存在延迟，请以站内价格页与实际扣费为准。</p>
+    <p class="note">以上仅为分组倍率示例。价格、倍率与可用模型可能因同步存在延迟，请以站内 <a href="/pricing">模型广场</a> 与实际扣费为准。</p>
   </div>
 
-  <h2>05 / 团队使用</h2>
+  <h2>05 / 团队使用与常见问题</h2>
   <div class="card">
     <ul>
-      <li>可开发票。</li>
-      <li>量大可先申请测试额度：先测模型效果，再测缓存与速度，合适再上量。</li>
-      <li>明码标价，用多少算多少；具体开票类型与测试额度以实际沟通确认为准。</li>
+      <li><strong>开发票：</strong>可以开票，具体类型以实际沟通确认为准。</li>
+      <li><strong>测试额度：</strong>用量较大可先申请测试额度，先测模型效果，再测缓存与速度，合适再上量。</li>
+      <li><strong>充值到账：</strong>登录后在「钱包」用支付宝充值。到账可能需要 1-2 分钟，页面会自动刷新，请不要重复支付。</li>
+      <li><strong>第一次调用报错：</strong>先检查 Base URL 是否以 <code>/v1</code> 结尾、Key 是否复制完整、所选模型是否在当前分组里；再到「使用日志」查看具体报错。</li>
     </ul>
   </div>
 
   <footer>
-    <span>星桥 StarBridge · 多模态 AI 中转站</span>
+    <span>星桥 StarBridge · 多模态 AI 网关</span>
     <span><a href="/pricing">价格与模型</a> · <a href="https://wzyp.cn/shop/TEL0QUI1" target="_blank" rel="noopener noreferrer">兑换码小铺</a> · <a href="https://luelanai.com" target="_blank" rel="noopener noreferrer">掠蓝</a></span>
   </footer>
-  <p class="note">本页数据为示例，可能更新不及时；以站内实时页面和实际接口返回为准。</p>
+  <p class="note">本页内容为简要说明，可能更新不及时；价格、模型与分组以站内实时页面和实际接口返回为准。</p>
 </div>
+<script>
+  document.querySelectorAll('.copy').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var target = document.getElementById(button.getAttribute('data-copy-target'));
+      if (!target) return;
+      var text = target.textContent || '';
+      var showCopied = function () {
+        var previous = button.textContent;
+        button.textContent = '已复制';
+        window.setTimeout(function () { button.textContent = previous; }, 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(showCopied, function () {});
+      }
+    });
+  });
+</script>
 </body>
 </html>

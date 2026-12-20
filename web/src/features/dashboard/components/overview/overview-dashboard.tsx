@@ -508,21 +508,27 @@ export function OverviewDashboard() {
     () => [
       {
         title: t('Create API Key'),
-        description: t('Create a key for your app or service'),
+        description: t(
+          'Create a key in API Keys, then copy it into your tool or code.'
+        ),
         to: '/keys',
         icon: KeyRound,
         completed: Boolean(preferredKey),
       },
       {
-        title: t('Add credits'),
-        description: t('Keep enough balance before production traffic'),
+        title: t('Top up your balance'),
+        description: t(
+          'Pay as you go. Ask about test credits if you plan to use more.'
+        ),
         to: '/wallet',
         icon: CreditCard,
         completed: remainQuota > 0 || usedQuota > 0,
       },
       {
-        title: t('Send a request'),
-        description: t('Verify routing with Playground or your client'),
+        title: t('Try a request'),
+        description: t(
+          'Try once in Playground, or send a request from your client.'
+        ),
         to: '/playground',
         icon: TerminalSquare,
         completed: requestCount > 0,
@@ -535,13 +541,15 @@ export function OverviewDashboard() {
     () => [
       {
         title: t('API Keys'),
-        description: t('Create a key for your app or service'),
+        description: t(
+          'Create a key in API Keys, then copy it into your tool or code.'
+        ),
         to: '/keys',
         icon: KeyRound,
       },
       {
         title: t('Channels'),
-        description: t('Configure upstream providers and routing.'),
+        description: t('Manage channels and routing.'),
         to: '/channels',
         icon: RadioTower,
         adminOnly: true,
@@ -570,19 +578,19 @@ export function OverviewDashboard() {
   const heroSignals = useMemo<HeroSignal[]>(
     () => [
       {
-        label: t('Route active'),
+        label: t('Status'),
         value: apiInfoItems.length > 0 ? t('Online') : t('Current domain'),
         icon: RadioTower,
         tone: 'info',
       },
       {
-        label: t('Auth configured'),
-        value: preferredKey ? t('Secured') : t('Needs API key'),
+        label: t('API Key'),
+        value: preferredKey ? t('Ready') : t('No API key yet'),
         icon: ShieldCheck,
         tone: 'success',
       },
       {
-        label: t('Model selected'),
+        label: t('Model'),
         value: modelsQuery.data?.[0] ?? t('Loading'),
         icon: Timer,
         tone: 'chart-4',
@@ -665,11 +673,11 @@ export function OverviewDashboard() {
                               {t('Get started')}
                             </div>
                             <h3 className='text-xl font-semibold tracking-tight sm:text-2xl'>
-                              {t('Build on your API gateway in minutes')}
+                              {t('Start using StarBridge in three steps')}
                             </h3>
                             <p className='text-muted-foreground max-w-xl text-sm leading-relaxed'>
                               {t(
-                                'A focused home for keys, balance, routing, and service health.'
+                                'Create an API key, top up, and check usage from one place.'
                               )}
                             </p>
                           </div>
