@@ -27,12 +27,21 @@ export function NotFoundError() {
   const { history } = useRouter()
   return (
     <div className='h-svh'>
-      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
+      <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center'>
+        <img
+          src='/brand/avatar-v3.png'
+          alt=''
+          aria-hidden='true'
+          className='mb-2 size-28 rounded-full border-4 border-white object-cover shadow-[0_14px_32px_rgba(31,87,140,0.16)] sm:size-32'
+        />
         <h1 className='text-[7rem] leading-tight font-bold'>404</h1>
         <span className='font-medium'>{t('Oops! Page Not Found!')}</span>
         <p className='text-muted-foreground text-center'>
           {t("It seems like the page you're looking for")} <br />
           {t('does not exist or might have been removed.')}
+        </p>
+        <p className='text-muted-foreground/70 text-xs'>
+          {t('Prices and models may update with a delay; refer to the site.')}
         </p>
         <div className='mt-6 flex gap-4'>
           <Button variant='outline' onClick={() => history.go(-1)}>

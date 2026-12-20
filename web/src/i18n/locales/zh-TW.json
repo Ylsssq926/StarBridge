@@ -7875,6 +7875,13 @@
     "Zhipu GLM": "智譜GLM",
     "Zhipu V4": "智譜 V4",
     "Zoom": "縮放",
-    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "在線支付到帳可能延遲 1-2 分鐘。請保持本頁開啟，到帳後餘額會自動重新整理；如仍未更新，請重新整理頁面。請勿重複支付。"
+    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "在線支付到帳可能延遲 1-2 分鐘。請保持本頁開啟，到帳後餘額會自動重新整理；如仍未更新，請重新整理頁面。請勿重複支付。",
+    "Multimodal AI Gateway": "多模態 AI 閘道",
+    "One key, all modalities": "一個 Key，接住所有模態",
+    "Text, image and video models in one place.": "文字、圖像、影片模型，一個地方全接上。",
+    "Domestic models from 0.2×": "國產模型低至 0.2×",
+    "Fast first token and prompt caching": "串流首字快，快取命中還能省",
+    "Invoices and volume test credits available": "可開發票 · 量大可申請測試額度",
+    "Prices and models may update with a delay; refer to the site.": "價格與模型可能更新不及時，以站內為準。"
   }
 }

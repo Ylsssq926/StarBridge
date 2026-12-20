@@ -7875,6 +7875,13 @@
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom",
-    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "Le paiement en ligne peut prendre 1 à 2 minutes avant d'être crédité. Gardez cette page ouverte : votre solde se met à jour automatiquement. S'il ne change pas, actualisez la page. Ne payez pas deux fois."
+    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "Le paiement en ligne peut prendre 1 à 2 minutes avant d'être crédité. Gardez cette page ouverte : votre solde se met à jour automatiquement. S'il ne change pas, actualisez la page. Ne payez pas deux fois.",
+    "Multimodal AI Gateway": "Passerelle IA multimodale",
+    "One key, all modalities": "Une seule clé, toutes les modalités",
+    "Text, image and video models in one place.": "Modèles texte, image et vidéo au même endroit.",
+    "Domestic models from 0.2×": "Modèles chinois à partir de 0,2×",
+    "Fast first token and prompt caching": "Premier token rapide et mise en cache des prompts",
+    "Invoices and volume test credits available": "Facturation disponible et crédits de test pour les gros volumes",
+    "Prices and models may update with a delay; refer to the site.": "Les prix et modèles peuvent être mis à jour avec du retard ; référez-vous au site."
   }
 }

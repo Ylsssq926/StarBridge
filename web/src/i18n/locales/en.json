@@ -7875,6 +7875,13 @@
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
     "Zoom": "Zoom",
-    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice."
+    "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.": "Online payment may take 1-2 minutes to arrive. Keep this page open; your balance refreshes automatically. If it still does not update, refresh the page. Please do not pay twice.",
+    "Multimodal AI Gateway": "Multimodal AI Gateway",
+    "One key, all modalities": "One key, all modalities",
+    "Text, image and video models in one place.": "Text, image and video models in one place.",
+    "Domestic models from 0.2×": "Domestic models from 0.2×",
+    "Fast first token and prompt caching": "Fast first token and prompt caching",
+    "Invoices and volume test credits available": "Invoices and volume test credits available",
+    "Prices and models may update with a delay; refer to the site.": "Prices and models may update with a delay; refer to the site."
   }
 }
