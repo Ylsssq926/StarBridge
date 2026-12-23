@@ -297,6 +297,9 @@ func AssignAffiliatePartner(command AffiliatePartnerCommand) error {
 		ids := slices.Clone(command.AllowedPlanVersionIDs)
 		slices.Sort(ids)
 		ids = slices.Compact(ids)
+		if len(ids) == 0 {
+			return ErrAffiliateInvalid
+		}
 		var previousIDs []int64
 		if !creating && common.UnmarshalJsonStr(partner.AllowedPlanVersionIDs, &previousIDs) != nil {
 			return ErrAffiliateInvalid

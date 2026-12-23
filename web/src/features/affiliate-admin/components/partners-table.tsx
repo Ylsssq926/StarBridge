@@ -29,29 +29,36 @@ import { Button } from '@/components/ui/button'
 import { formatNumber } from '@/lib/format'
 
 import { getPartners, plansQuery } from '../api'
-import { allowedPlans, cny, statusName } from '../lib/plan-form'
+import { allowedPlans, cny, selectable, statusName } from '../lib/plan-form'
 import type { AffiliatePartner, AffiliatePlanVersion } from '../types'
 import { PartnerDialog } from './partner-dialog'
 
-export function PartnersTable() {
+export function PartnersTable(props: { onGoToPlans: () => void }) {
   const { t, i18n } = useTranslation()
   const [editing, setEditing] = useState<AffiliatePartner | 'new'>()
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 20 })
+  const [now] = useState(() => Math.floor(Date.now() / 1000))
   const partners = useQuery({
     queryKey: ['affiliate', 'admin', 'partners', pagination.pageIndex, pagination.pageSize],
     queryFn: () => getPartners({ p: pagination.pageIndex + 1, page_size: pagination.pageSize }),
     placeholderData: (previous) => previous,
   })
   const plans = useQuery(plansQuery)
+  const planList = (plans.data ?? []) as AffiliatePlanVersion[]
+  const hasSelectablePlan = planList.some((plan) => selectable(plan, now))
 
   const columns = [
     { id: 'user', header: t('User'), cell: (ctx: { row: { original: AffiliatePartner } }) => <span className='font-medium'>#{ctx.row.original.user_id}</span> },
     { id: 'status', header: t('Status'), cell: (ctx: { row: { original: AffiliatePartner } }) => <Badge variant={ctx.row.original.status === 'active' ? 'default' : 'secondary'}>{statusName(ctx.row.original.status, t)}</Badge> },
+    { id: 'current', header: t('Current plan'), cell: (ctx: { row: { original: AffiliatePartner } }) => {
+      const current = planList.find((value) => value.id === ctx.row.original.current_plan_version_id)
+      return current ? `${current.plan_key} v${current.version}` : t('Not selected yet')
+    } },
     { id: 'plans', header: t('Allowed plans'), cell: (ctx: { row: { original: AffiliatePartner } }) => {
       const row = ctx.row.original
       const ids = allowedPlans(row) ?? []
       return ids.map((id) => {
-        const plan = (plans.data as AffiliatePlanVersion[]).find((value) => value.id === id)
+        const plan = planList.find((value) => value.id === id)
         return plan ? `${plan.plan_key} v${plan.version}` : `#${id}`
       }).join(', ') || t('None')
     } },
@@ -78,10 +85,16 @@ export function PartnersTable() {
     <div className='grid gap-3'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <p className='text-sm text-muted-foreground'>{t('A partner can select one published plan. The shared monthly budget is explicit and applies across plan versions.')}</p>
-        <Button size='sm' onClick={() => setEditing('new')}>{t('Add partner')}</Button>
+        <Button size='sm' disabled={!hasSelectablePlan} onClick={() => setEditing('new')}>{t('Add partner')}</Button>
       </div>
+      {!hasSelectablePlan ? (
+        <div role='alert' className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm'>
+          <span>{t('No published plan is available yet. Publish a plan first, then add partners.')}</span>
+          <Button size='sm' variant='outline' onClick={props.onGoToPlans}>{t('Go to Plans')}</Button>
+        </div>
+      ) : null}
       <DataTablePage table={table} columns={columns} isFetching={partners.isFetching} emptyTitle={t('No partners found')} emptyDescription={t('Assign an eligible account as an affiliate partner to get started.')} />
-      {editing ? <PartnerDialog partner={editing === 'new' ? undefined : editing} plans={plans.data} onClose={() => setEditing(undefined)} /> : null}
+      {editing ? <PartnerDialog partner={editing === 'new' ? undefined : editing} plans={planList} onClose={() => setEditing(undefined)} /> : null}
     </div>
   )
 }
