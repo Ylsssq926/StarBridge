@@ -125,6 +125,24 @@ func taskIsSubscription(task *model.Task) bool {
 	return task.PrivateData.BillingSource == BillingSourceSubscription && task.PrivateData.SubscriptionId > 0
 }
 
+// taskTrackedWalletRequest returns the tracked wallet operation identity of the
+// task, or an empty string when the task keeps the legacy quota path. A task
+// that carries an identity never falls back to the legacy path, because that
+// would move balance without a funding lot behind it.
+func taskTrackedWalletRequest(task *model.Task) (string, error) {
+	if taskIsSubscription(task) || task.PrivateData.WalletRequestID == "" {
+		return "", nil
+	}
+	tracked, err := model.IsAffiliateWalletTracked(task.UserId)
+	if err != nil {
+		return "", err
+	}
+	if !tracked {
+		return "", nil
+	}
+	return task.PrivateData.WalletRequestID, nil
+}
+
 // taskAdjustFunding 调整任务的资金来源（钱包或订阅），delta > 0 表示扣费，delta < 0 表示退还。
 func taskAdjustFunding(task *model.Task, delta int) error {
 	if taskIsSubscription(task) {
@@ -280,9 +298,21 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 		return true
 	}
 
+	requestID, trackErr := taskTrackedWalletRequest(task)
+	if trackErr != nil {
+		logger.LogWarn(ctx, common.LogText("failed to read the tracked wallet state, task %s: %s", task.TaskID, trackErr.Error()))
+		return false
+	}
+
 	// 1. 退还资金来源（钱包或订阅）
-	if err := taskAdjustFunding(task, -quota); err != nil {
-		logger.LogWarn(ctx, common.LogText("failed to refund the funding source, task %s: %s", task.TaskID, err.Error()))
+	var fundingErr error
+	if requestID != "" {
+		_, fundingErr = model.RefundAffiliateWallet(model.AffiliateWalletRefundCommand{UserID: task.UserId, RequestID: requestID})
+	} else {
+		fundingErr = taskAdjustFunding(task, -quota)
+	}
+	if fundingErr != nil {
+		logger.LogWarn(ctx, common.LogText("failed to refund the funding source, task %s: %s", task.TaskID, fundingErr.Error()))
 		return false
 	}
 
@@ -317,6 +347,23 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 	return true
 }
 
+func FinalizeTaskWalletReservation(ctx context.Context, task *model.Task) bool {
+	requestID, err := taskTrackedWalletRequest(task)
+	if err != nil {
+		logger.LogError(ctx, common.LogText("failed to read the tracked wallet state, task %s: %s", task.TaskID, err.Error()))
+		return false
+	}
+	if requestID == "" {
+		return true
+	}
+	_, err = model.FinalizeAffiliateWallet(model.AffiliateWalletFinalizeCommand{UserID: task.UserId, RequestID: requestID, ActualQuota: int64(task.Quota)})
+	if err != nil {
+		logger.LogError(ctx, common.LogText("failed to finalize the tracked wallet reservation for task %s: %s", task.TaskID, err.Error()))
+		return false
+	}
+	return true
+}
+
 // RecalculateTaskQuota 通用的异步差额结算。
 // actualQuota 是任务完成后的实际应扣额度，与预扣额度 (task.Quota) 做差额结算。
 // reason 写入日志内容（例如按 token 重算或 adaptor 调整）。
@@ -328,9 +375,20 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 	preConsumedQuota := task.Quota
 	quotaDelta := actualQuota - preConsumedQuota
 
+	requestID, trackErr := taskTrackedWalletRequest(task)
+	if trackErr != nil {
+		logger.LogError(ctx, common.LogText("failed to read the tracked wallet state, task %s: %s", task.TaskID, trackErr.Error()))
+		return
+	}
+
 	if quotaDelta == 0 {
 		logger.LogInfo(ctx, common.LogText("task %s pre-consumed quota matches the actual quota (%s, %s)",
 			task.TaskID, logger.LogQuota(actualQuota), reason.Error()))
+		if requestID != "" {
+			if _, err := model.FinalizeAffiliateWallet(model.AffiliateWalletFinalizeCommand{UserID: task.UserId, RequestID: requestID, ActualQuota: int64(actualQuota)}); err != nil {
+				logger.LogError(ctx, common.LogText("failed to finalize the tracked wallet, task %s: %s", task.TaskID, err.Error()))
+			}
+		}
 		return
 	}
 
@@ -343,7 +401,12 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 	))
 
 	// 调整资金来源
-	if err := taskAdjustFunding(task, quotaDelta); err != nil {
+	if requestID != "" {
+		if _, err := model.FinalizeAffiliateWallet(model.AffiliateWalletFinalizeCommand{UserID: task.UserId, RequestID: requestID, ActualQuota: int64(actualQuota)}); err != nil {
+			logger.LogError(ctx, common.LogText("failed to settle the tracked wallet for the difference, task %s: %s", task.TaskID, err.Error()))
+			return
+		}
+	} else if err := taskAdjustFunding(task, quotaDelta); err != nil {
 		logger.LogError(ctx, common.LogText("failed to adjust funding for the difference, task %s: %s", task.TaskID, err.Error()))
 		return
 	}

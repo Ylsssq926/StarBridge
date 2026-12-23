@@ -40,6 +40,7 @@ interface TransferDialogProps {
   onConfirm: (amount: number) => Promise<boolean>
   availableQuota: number
   transferring: boolean
+  blocked?: boolean
 }
 
 export function TransferDialog({
@@ -48,6 +49,7 @@ export function TransferDialog({
   onConfirm,
   availableQuota,
   transferring,
+  blocked=false,
 }: TransferDialogProps) {
   const { t } = useTranslation()
   const currencyConfig = useSystemConfigStore((state) => state.config.currency)
@@ -61,7 +63,9 @@ export function TransferDialog({
   const [amount, setAmount] = useState(minimumAmount)
   const transferQuota = parseQuotaFromDollars(amount)
   const canTransfer =
+    !blocked &&
     Number.isFinite(amount) &&
+    Number.isSafeInteger(transferQuota) &&
     transferQuota >= minimumQuota &&
     transferQuota <= availableQuota
 

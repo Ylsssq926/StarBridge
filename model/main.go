@@ -381,6 +381,24 @@ func migrateDB() error {
 	if err != nil {
 		return err
 	}
+	if err := migrateAffiliateCoreModels(DB); err != nil {
+		return err
+	}
+	if err := migrateAffiliateFundingModels(DB); err != nil {
+		return err
+	}
+	if err := migrateAffiliateWalletModels(DB); err != nil {
+		return err
+	}
+	if err := migrateAffiliateWalletCreditModels(DB); err != nil {
+		return err
+	}
+	if err := migrateAffiliateRefundModels(DB); err != nil {
+		return err
+	}
+	if err := migrateAffiliateConsumptionModels(DB); err != nil {
+		return err
+	}
 	if err := InitializeUserAuthVersions(); err != nil {
 		return err
 	}

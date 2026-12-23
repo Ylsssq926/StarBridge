@@ -175,6 +175,35 @@ func SetApiRouter(router *gin.Engine) {
 			}
 		}
 
+		affiliateSelfRoute := apiRouter.Group("/affiliate/self")
+		affiliateSelfRoute.Use(middleware.DisableCache(), middleware.UserAuth())
+		{
+			affiliateSelfRoute.GET("", controller.GetAffiliateSelf)
+			affiliateSelfRoute.GET("/plans", controller.GetAffiliateSelfPlans)
+			affiliateSelfRoute.POST("/selection", middleware.UserCriticalRateLimit("affiliate-selection"), controller.SelectAffiliateSelfPlan)
+			affiliateSelfRoute.GET("/commissions", controller.GetAffiliateSelfCommissions)
+		}
+
+		affiliateAdminRoute := apiRouter.Group("/affiliate/admin")
+		affiliateAdminRoute.Use(middleware.DisableCache(), middleware.RootAuth())
+		{
+			affiliateAdminRoute.GET("/plans", controller.ListAffiliateAdminPlans)
+			affiliateAdminRoute.POST("/plans", controller.SaveAffiliateAdminPlan)
+			affiliateAdminRoute.POST("/plans/:id/publish", controller.PublishAffiliateAdminPlan)
+			affiliateAdminRoute.POST("/plans/:id/selection-open", controller.SetAffiliateAdminPlanSelectionOpen)
+			affiliateAdminRoute.POST("/release-gates/:releaseKey/confirm", controller.ConfirmAffiliateAdminRelease)
+			affiliateAdminRoute.GET("/partners", controller.ListAffiliateAdminPartners)
+			affiliateAdminRoute.POST("/partners", controller.SaveAffiliateAdminPartner)
+			affiliateAdminRoute.POST("/partners/:id/status", controller.UpdateAffiliateAdminPartnerStatus)
+			affiliateAdminRoute.GET("/commissions", controller.ListAffiliateAdminCommissions)
+			affiliateAdminRoute.POST("/funding/:id/adjust", middleware.CriticalRateLimit(), controller.AdjustAffiliateAdminFunding)
+			affiliateAdminRoute.POST("/receivables/:id/resolve", middleware.CriticalRateLimit(), controller.ResolveAffiliateAdminReceivable)
+			affiliateAdminRoute.GET("/reconciliation", controller.GetAffiliateAdminReconciliation)
+			affiliateAdminRoute.POST("/sale-proofs/preview", middleware.CriticalRateLimit(), controller.PreviewAffiliateSaleProofs)
+			affiliateAdminRoute.POST("/sale-proofs/confirm", middleware.CriticalRateLimit(), controller.ConfirmAffiliateSaleProofs)
+			affiliateAdminRoute.POST("/process", middleware.CriticalRateLimit(), controller.ProcessAffiliateAdminCommissions)
+		}
+
 		// Subscription billing (plans, purchase, admin management)
 		subscriptionRoute := apiRouter.Group("/subscription")
 		subscriptionRoute.Use(middleware.UserAuth())

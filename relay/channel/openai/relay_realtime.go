@@ -183,7 +183,7 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 						usage.InputTokenDetails.TextTokens += realtimeUsage.InputTokenDetails.TextTokens
 						usage.OutputTokenDetails.AudioTokens += realtimeUsage.OutputTokenDetails.AudioTokens
 						usage.OutputTokenDetails.TextTokens += realtimeUsage.OutputTokenDetails.TextTokens
-						quota, err = preConsumeUsage(c, info, usage, sumUsage)
+						quota, err = preConsumeUsage(c, info, usage, sumUsage, realtimeOperationKey(realtimeEvent.EventId))
 						if err != nil {
 							errChan <- fmt.Errorf("error consume usage: %v", err)
 							return
@@ -204,7 +204,7 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 						localUsage.InputTokens += textToken + audioToken
 						localUsage.InputTokenDetails.TextTokens += textToken
 						localUsage.InputTokenDetails.AudioTokens += audioToken
-						quota, err = preConsumeUsage(c, info, localUsage, sumUsage)
+						quota, err = preConsumeUsage(c, info, localUsage, sumUsage, realtimeOperationKey(realtimeEvent.EventId))
 						if err != nil {
 							errChan <- fmt.Errorf("error consume usage: %v", err)
 							return
@@ -266,11 +266,11 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 	}
 
 	if usage.TotalTokens != 0 {
-		_, _ = preConsumeUsage(c, info, usage, sumUsage)
+		_, _ = preConsumeUsage(c, info, usage, sumUsage, "wss:final:usage")
 	}
 
 	if localUsage.TotalTokens != 0 {
-		_, _ = preConsumeUsage(c, info, localUsage, sumUsage)
+		_, _ = preConsumeUsage(c, info, localUsage, sumUsage, "wss:final:local")
 	}
 
 	// check usage total tokens, if 0, use local usage
@@ -278,7 +278,14 @@ func OpenaiRealtimeHandler(c *gin.Context, info *relaycommon.RelayInfo) (*types.
 	return nil, sumUsage
 }
 
-func preConsumeUsage(ctx *gin.Context, info *relaycommon.RelayInfo, usage *dto.RealtimeUsage, totalUsage *dto.RealtimeUsage) (int, error) {
+func realtimeOperationKey(eventID string) string {
+	if eventID == "" {
+		return "wss:" + common.NewRequestId()
+	}
+	return "wss:" + eventID
+}
+
+func preConsumeUsage(ctx *gin.Context, info *relaycommon.RelayInfo, usage *dto.RealtimeUsage, totalUsage *dto.RealtimeUsage, operationKey string) (int, error) {
 	if usage == nil || totalUsage == nil {
 		return 0, fmt.Errorf("invalid usage pointer")
 	}
@@ -292,5 +299,5 @@ func preConsumeUsage(ctx *gin.Context, info *relaycommon.RelayInfo, usage *dto.R
 	totalUsage.OutputTokenDetails.TextTokens += usage.OutputTokenDetails.TextTokens
 	totalUsage.OutputTokenDetails.AudioTokens += usage.OutputTokenDetails.AudioTokens
 	// clear usage
-	return service.PreWssConsumeQuota(ctx, info, usage)
+	return service.PreWssConsumeQuota(ctx, info, usage, operationKey)
 }

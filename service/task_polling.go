@@ -710,6 +710,8 @@ func finalizeTerminalTask(ctx context.Context, adaptor TaskPollingAdaptor, task 
 	billingSettled := settleTaskBillingOnComplete(ctx, adaptor, task, taskResult)
 	if task.Status == model.TaskStatusFailure && !billingSettled && task.Quota != 0 {
 		RefundTaskQuota(ctx, task, task.FailReason)
+	} else if task.Status == model.TaskStatusSuccess && billingSettled {
+		FinalizeTaskWalletReservation(ctx, task)
 	}
 	reportFinalTask(task)
 }

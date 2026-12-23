@@ -49,52 +49,104 @@ func writeUserCache(user *UserBase, includeQuota bool) error {
 	if user == nil || user.Id <= 0 || !common.RedisEnabled {
 		return nil
 	}
-	user.CacheSchema = userCacheSchemaVersion
-	if user.AuthVersion <= 0 {
-		return fmt.Errorf("invalid user auth version")
+	if user.AuthVersion <= 0 || user.AffiliateWalletCreditVersion < 0 || user.AffiliateWalletCreditHydratedVersion < 0 || user.AffiliateWalletCreditHydratedVersion > user.AffiliateWalletCreditVersion {
+		return fmt.Errorf("invalid user cache version")
+	}
+	incoming := *user
+	incoming.CacheSchema = userCacheSchemaVersion
+	cacheKey := getUserCacheKey(user.Id)
+	cachedFields, err := common.RDB.HGetAll(context.Background(), cacheKey).Result()
+	if err != nil {
+		return err
+	}
+	exists := len(cachedFields) > 0
+	var cachedCreditVersion, cachedHydratedVersion int64
+	cachedMAC := ""
+	if exists {
+		cachedID, parseErr := strconv.Atoi(cachedFields["Id"])
+		if parseErr != nil || cachedID != user.Id {
+			return ErrUserAuthCachePending
+		}
+		if value := cachedFields["AffiliateWalletCreditVersion"]; value != "" {
+			cachedCreditVersion, err = strconv.ParseInt(value, 10, 64)
+			if err != nil || cachedCreditVersion < 0 {
+				return ErrUserAuthCachePending
+			}
+		}
+		if value := cachedFields["AffiliateWalletCreditHydratedVersion"]; value != "" {
+			cachedHydratedVersion, err = strconv.ParseInt(value, 10, 64)
+			if err != nil || cachedHydratedVersion < 0 {
+				return ErrUserAuthCachePending
+			}
+		}
+		cachedMAC = cachedFields["CacheMAC"]
+		creditFloor, err := affiliateWalletCreditVersionFloor(user.Id)
+		if err != nil {
+			return err
+		}
+		if creditFloor > cachedCreditVersion || cachedCreditVersion > incoming.AffiliateWalletCreditVersion || cachedHydratedVersion > cachedCreditVersion {
+			return ErrUserAuthCachePending
+		}
+		incoming.AffiliateWalletCreditVersion = cachedCreditVersion
+		incoming.AffiliateWalletCreditHydratedVersion = cachedHydratedVersion
+	} else {
+		incoming.AffiliateWalletCreditHydratedVersion = incoming.AffiliateWalletCreditVersion
+	}
+	if !includeQuota && !exists {
+		return nil
 	}
 	includeQuotaArg := "0"
 	if includeQuota {
 		includeQuotaArg = "1"
 	}
 	ttl := userCacheTTLSeconds()
-	user.CacheExpiresAt = time.Now().Add(time.Duration(ttl) * time.Second).UnixMilli()
-	mac, err := user.cacheMAC()
+	incoming.CacheExpiresAt = time.Now().Add(time.Duration(ttl) * time.Second).UnixMilli()
+	mac, err := incoming.cacheMAC()
 	if err != nil {
 		return err
 	}
+	expectedExists, expectedCreditVersion, expectedMAC := "0", int64(0), ""
+	if exists {
+		expectedExists, expectedCreditVersion, expectedMAC = "1", cachedCreditVersion, cachedMAC
+	}
 	const script = `
-local incoming = tonumber(ARGV[1])
+local incomingAuth = tonumber(ARGV[1])
 local pending = tonumber(redis.call('GET', KEYS[2]) or '0')
 local committed = tonumber(redis.call('GET', KEYS[3]) or '0')
-local current = tonumber(redis.call('HGET', KEYS[1], 'AuthVersion') or '0')
-if pending > incoming or committed > incoming or current > incoming then
-  return 0
+local currentAuth = tonumber(redis.call('HGET', KEYS[1], 'AuthVersion') or '0')
+if pending > incomingAuth or committed > incomingAuth or currentAuth > incomingAuth then return 0 end
+local exists = redis.call('EXISTS', KEYS[1])
+if (exists == 1 and ARGV[17] ~= '1') or (exists == 0 and ARGV[17] == '1') then return 0 end
+if exists == 1 then
+  if (redis.call('HGET', KEYS[1], 'CacheMAC') or '') ~= ARGV[18]
+    or tonumber(redis.call('HGET', KEYS[1], 'AffiliateWalletCreditVersion') or '-1') ~= tonumber(ARGV[19]) then return 0 end
 end
-if committed < incoming then
-  redis.call('SET', KEYS[3], ARGV[1])
+local creditFloor = tonumber(redis.call('GET', KEYS[4]) or '0')
+local creditVersion = tonumber(ARGV[16])
+if creditFloor > creditVersion then return 0 end
+local currentQuota = redis.call('HGET', KEYS[1], 'Quota')
+if exists == 1 and (not currentQuota or not string.match(currentQuota, '^-?%d+$')) then
+  if ARGV[10] == '1' then currentQuota = ARGV[11] else return 0 end
 end
-if pending > 0 and pending <= incoming then
-  redis.call('DEL', KEYS[2])
-end
-if ARGV[10] == '0' and redis.call('EXISTS', KEYS[1]) == 0 then
-  return 1
-end
+if exists == 0 and ARGV[10] == '1' then currentQuota = ARGV[11] end
+if committed < incomingAuth then redis.call('SET', KEYS[3], ARGV[1]) end
+if creditFloor < creditVersion then redis.call('SET', KEYS[4], ARGV[16]) end
+if pending > 0 and pending <= incomingAuth then redis.call('DEL', KEYS[2]) end
 redis.call('HSET', KEYS[1],
   'Id', ARGV[2], 'Group', ARGV[3], 'Email', ARGV[4],
   'Status', ARGV[5], 'Role', ARGV[6], 'Username', ARGV[7],
   'Setting', ARGV[8], 'AuthVersion', ARGV[1], 'CacheSchema', ARGV[9],
-  'CacheExpiresAt', ARGV[13], 'CacheMAC', ARGV[14])
-if ARGV[10] == '1' and not string.match(redis.call('HGET', KEYS[1], 'Quota') or '', '^-?%d+$') then
-  redis.call('HSET', KEYS[1], 'Quota', ARGV[11])
-end
+  'Quota', currentQuota, 'CacheExpiresAt', ARGV[13], 'CacheMAC', ARGV[14],
+  'AffiliateWalletTracked', ARGV[15], 'AffiliateWalletCreditVersion', ARGV[16],
+  'AffiliateWalletCreditHydratedVersion', ARGV[20])
 redis.call('EXPIRE', KEYS[1], ARGV[12])
 return 1`
 	result, err := common.RDB.Eval(context.Background(), script,
-		[]string{getUserCacheKey(user.Id), getUserAuthFenceKey(user.Id), getUserAuthVersionKey(user.Id)},
-		user.AuthVersion, user.Id, user.Group, user.Email, user.Status, user.Role,
-		user.Username, user.Setting, user.CacheSchema, includeQuotaArg, user.Quota, ttl,
-		user.CacheExpiresAt, mac,
+		[]string{getUserCacheKey(incoming.Id), getUserAuthFenceKey(incoming.Id), getUserAuthVersionKey(incoming.Id), affiliateWalletCreditVersionKey(incoming.Id)},
+		incoming.AuthVersion, incoming.Id, incoming.Group, incoming.Email, incoming.Status, incoming.Role,
+		incoming.Username, incoming.Setting, incoming.CacheSchema, includeQuotaArg, incoming.Quota, ttl,
+		incoming.CacheExpiresAt, mac, incoming.AffiliateWalletTracked, incoming.AffiliateWalletCreditVersion,
+		expectedExists, expectedMAC, expectedCreditVersion, incoming.AffiliateWalletCreditHydratedVersion,
 	).Int()
 	if err != nil {
 		return err

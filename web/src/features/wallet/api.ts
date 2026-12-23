@@ -39,6 +39,11 @@ import type {
   WaffoPaymentResponse,
   WaffoPancakePaymentRequest,
   WaffoPancakePaymentResponse,
+  AffiliateSummaryResponse,
+  AffiliateListResponse,
+  AffiliatePlan,
+  AffiliateCommissionRecord,
+  AffiliateSelectionRequest,
 } from './types'
 
 // ============================================================================
@@ -198,6 +203,27 @@ export async function transferAffiliateQuota(
   const res = await api.post('/api/user/aff_transfer', request)
   return res.data
 }
+
+export async function getAffiliateSummary():Promise<AffiliateSummaryResponse>{
+ const res=await api.get('/api/affiliate/self')
+ return res.data
+}
+
+export async function getAffiliatePlans():Promise<AffiliateListResponse<AffiliatePlan>>{
+ const res=await api.get('/api/affiliate/self/plans')
+ return res.data
+}
+
+export async function selectAffiliatePlan(request:AffiliateSelectionRequest):Promise<AffiliateTransferResponse>{
+ const res=await api.post('/api/affiliate/self/selection',request)
+ return res.data
+}
+
+export async function getAffiliateCommissions(page:number,pageSize:number):Promise<AffiliateListResponse<AffiliateCommissionRecord>>{
+ const res=await api.get(`/api/affiliate/self/commissions?p=${page}&page_size=${pageSize}`)
+ return res.data
+}
+
 
 /**
  * Get billing history for current user

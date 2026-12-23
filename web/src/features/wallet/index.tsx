@@ -110,6 +110,9 @@ export function Wallet(props: WalletProps) {
     loading: affiliateLoading,
     transferQuota,
     transferring,
+    summary:affiliateSummary,
+    affiliateError,
+    retryAffiliate,
   } = useAffiliate()
   const { redeeming, redeemCode } = useRedemption()
   const { processing: creemProcessing, processCreemPayment } = useCreemPayment()
@@ -375,6 +378,9 @@ export function Wallet(props: WalletProps) {
                 topupInfo?.payment_compliance_confirmed !== false
               }
               loading={affiliateLoading}
+              summary={affiliateSummary}
+              error={affiliateError}
+              onRetry={()=>void retryAffiliate()}
             />
           </div>
         </SectionPageLayout.Content>
@@ -397,8 +403,9 @@ export function Wallet(props: WalletProps) {
         open={transferDialogOpen}
         onOpenChange={setTransferDialogOpen}
         onConfirm={handleTransfer}
-        availableQuota={user?.aff_quota ?? 0}
+        availableQuota={affiliateSummary?.available_quota??user?.aff_quota??0}
         transferring={transferring}
+        blocked={!!affiliateError||!!affiliateSummary?.blocked_reason||(affiliateSummary?.receivable_quota??0)>0||affiliateSummary?.partner?.status==='paused'}
       />
 
       <BillingHistoryDialog

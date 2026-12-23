@@ -215,7 +215,10 @@ func RechargeEpay(tradeNo string, actualPaymentMethod string, callerIp string) (
 		if err := tx.Save(topUp).Error; err != nil {
 			return err
 		}
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
+		if err := creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil); err != nil {
+			return err
+		}
+		return recordAffiliateTopUpTx(tx, topUp, quotaToAdd, topUp.PaymentProvider == PaymentProviderEpay)
 	})
 	if err != nil {
 		if !errors.Is(err, ErrTopUpNotFound) && !errors.Is(err, ErrPaymentMethodMismatch) && !errors.Is(err, ErrTopUpStatusInvalid) {
@@ -273,9 +276,12 @@ func Recharge(referenceId string, customerId string, callerIp string) (err error
 		if err != nil || quota <= 0 {
 			return ErrInvalidTopUpQuota
 		}
-		return creditTopUpQuota(tx, topUp.UserId, quota, map[string]any{
+		if err := creditTopUpQuota(tx, topUp.UserId, quota, map[string]any{
 			"stripe_customer": customerId,
-		})
+		}); err != nil {
+			return err
+		}
+		return recordAffiliateTopUpTx(tx, topUp, quota, false)
 	})
 
 	if err != nil {
@@ -447,7 +453,7 @@ func SearchAllTopUps(keyword string, pageInfo *common.PageInfo) (topups []*TopUp
 }
 
 // ManualCompleteTopUp 管理员手动完成订单并给用户充值
-func ManualCompleteTopUp(tradeNo string, callerIp string) error {
+func ManualCompleteTopUp(tradeNo string, callerIp string, receivedPayment ...bool) error {
 	if tradeNo == "" {
 		return common.NewMessage("Order number not provided")
 	}
@@ -469,8 +475,12 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 			return common.NewMessage("Top-up order does not exist")
 		}
 
-		// 幂等处理：已成功直接返回
+		// An explicit receipt confirmation may complete evidence for a prior
+		// manual credit, while the original wallet credit remains untouched.
 		if topUp.Status == common.TopUpStatusSuccess {
+			if len(receivedPayment) > 0 && receivedPayment[0] {
+				return confirmAffiliateManualTopUpTx(tx, topUp)
+			}
 			return nil
 		}
 
@@ -507,6 +517,9 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 			return err
 		}
 
+		if err := recordAffiliateTopUpTx(tx, topUp, quotaToAdd, len(receivedPayment) > 0 && receivedPayment[0]); err != nil {
+			return err
+		}
 		userId = topUp.UserId
 		payMoney = topUp.Money
 		paymentMethod = topUp.PaymentMethod
@@ -517,6 +530,9 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 		return err
 	}
 
+	if quotaToAdd == 0 || userId == 0 {
+		return nil
+	}
 	// 事务外记录日志，避免阻塞
 	syncCreditUserQuotaCache(userId, quotaToAdd, common.LogText("manual topup"))
 	RecordTopupLog(userId, common.NewMessage("Administrator completed the order, amount added: {{quota}}, payment amount: {{amount}}", map[string]any{"quota": logger.FormatQuota(quotaToAdd), "amount": fmt.Sprintf("%f", payMoney)}), callerIp, paymentMethod, "admin")
@@ -580,7 +596,10 @@ func RechargeCreem(referenceId string, customerEmail string, customerName string
 			}
 		}
 
-		return creditTopUpQuota(tx, topUp.UserId, quota, updateFields)
+		if err := creditTopUpQuota(tx, topUp.UserId, quota, updateFields); err != nil {
+			return err
+		}
+		return recordAffiliateTopUpTx(tx, topUp, quota, false)
 	})
 
 	if err != nil {
@@ -638,7 +657,10 @@ func RechargeWaffo(tradeNo string, callerIp string) (err error) {
 			return err
 		}
 
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
+		if err := creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil); err != nil {
+			return err
+		}
+		return recordAffiliateTopUpTx(tx, topUp, quotaToAdd, topUp.PaymentProvider == PaymentProviderEpay)
 	})
 
 	if err != nil {
@@ -698,7 +720,10 @@ func RechargeWaffoPancake(tradeNo string) (err error) {
 			return err
 		}
 
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
+		if err := creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil); err != nil {
+			return err
+		}
+		return recordAffiliateTopUpTx(tx, topUp, quotaToAdd, topUp.PaymentProvider == PaymentProviderEpay)
 	})
 
 	if err != nil {

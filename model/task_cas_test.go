@@ -65,10 +65,22 @@ func TestMain(m *testing.M) {
 		&SystemTask{},
 		&SystemTaskLock{},
 		&UserAccessToken{},
+		&AffiliatePartner{},
+		&AffiliatePlanVersion{},
+		&AffiliateReleaseGate{},
+		&AffiliateAttribution{},
+		&AffiliateTrackedWallet{},
+		&AffiliateFundingLot{},
+		&AffiliateWalletOperation{},
 	); err != nil {
 		panic("failed to migrate: " + err.Error())
 	}
 
+	for _, migrate := range []func(*gorm.DB) error{migrateAffiliateCoreModels, migrateAffiliateFundingModels, migrateAffiliateWalletModels, migrateAffiliateWalletCreditModels, migrateAffiliateRefundModels, migrateAffiliateConsumptionModels} {
+		if err := migrate(db); err != nil {
+			panic("failed to migrate affiliate test tables: " + err.Error())
+		}
+	}
 	os.Exit(m.Run())
 }
 
@@ -98,6 +110,12 @@ func truncateTables(t *testing.T) {
 		DB.Exec("DELETE FROM system_instances")
 		DB.Exec("DELETE FROM system_task_locks")
 		DB.Exec("DELETE FROM system_tasks")
+		DB.Exec("DELETE FROM affiliate_wallet_credit_receipts")
+		DB.Exec("DELETE FROM affiliate_consumption_allocations")
+		DB.Exec("DELETE FROM affiliate_consumption_sources")
+		DB.Exec("DELETE FROM affiliate_funding_refunds")
+		DB.Exec("DELETE FROM affiliate_receivable_resolutions")
+		DB.Exec("DELETE FROM affiliate_receivables")
 	})
 }
 

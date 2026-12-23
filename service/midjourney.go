@@ -71,7 +71,7 @@ func SettleMidjourneyTaskBilling(relayInfo *relaycommon.RelayInfo, task *model.M
 		return false, errors.New("Midjourney task must be persisted before billing")
 	}
 
-	result, billingErr := postConsumeQuotaWithResult(relayInfo, task.Quota, 0, true)
+	result, billingErr := postConsumeQuotaWithResult(relayInfo, task.Quota, 0, true, midjourneyWalletRequestID(task.Id), true)
 	if !result.FundingApplied {
 		task.Quota = 0
 		task.TokenId = 0
@@ -99,6 +99,32 @@ func SettleMidjourneyTaskBilling(relayInfo *relaycommon.RelayInfo, task *model.M
 	return true, billingErr
 }
 
+// midjourneyWalletRequestID names the tracked wallet operation of a persisted
+// legacy Midjourney task, so settling and refunding it stay one operation.
+func midjourneyWalletRequestID(taskID int) string {
+	return "mj:" + strconv.Itoa(taskID)
+}
+
+// FinalizeMidjourneyTrackedCharge turns the reservation of a succeeded legacy
+// Midjourney task into a final consumption fact. Untracked users already hold a
+// final charge, so this is a no-op for them.
+func FinalizeMidjourneyTrackedCharge(ctx context.Context, task *model.Midjourney) {
+	if task == nil || task.Quota == 0 || task.Status != "SUCCESS" {
+		return
+	}
+	tracked, err := model.IsAffiliateWalletTracked(task.UserId)
+	if err != nil {
+		logger.LogWarn(ctx, common.LogText("failed to read the tracked wallet state for Midjourney task %s: %s", task.MjId, err.Error()))
+		return
+	}
+	if !tracked {
+		return
+	}
+	if _, err := model.FinalizeAffiliateWallet(model.AffiliateWalletFinalizeCommand{UserID: task.UserId, RequestID: midjourneyWalletRequestID(task.Id), ActualQuota: int64(task.Quota)}); err != nil {
+		logger.LogWarn(ctx, common.LogText("failed to finalize the tracked wallet charge, task %s: %s", task.MjId, err.Error()))
+	}
+}
+
 // RefundMidjourneyQuota reverses every accounting element recorded for a billed legacy task.
 func RefundMidjourneyQuota(ctx context.Context, task *model.Midjourney, reason string) bool {
 	quota := task.Quota
@@ -106,8 +132,19 @@ func RefundMidjourneyQuota(ctx context.Context, task *model.Midjourney, reason s
 		return true
 	}
 
-	if err := model.IncreaseUserQuota(task.UserId, quota, false); err != nil {
-		logger.LogWarn(ctx, common.LogText("failed to refund Midjourney user quota, task %s: %s", task.MjId, err.Error()))
+	tracked, trackErr := model.IsAffiliateWalletTracked(task.UserId)
+	if trackErr != nil {
+		logger.LogWarn(ctx, common.LogText("failed to read the tracked wallet state for Midjourney task %s: %s", task.MjId, trackErr.Error()))
+		return false
+	}
+	var refundErr error
+	if tracked {
+		_, refundErr = model.RefundAffiliateWallet(model.AffiliateWalletRefundCommand{UserID: task.UserId, RequestID: midjourneyWalletRequestID(task.Id)})
+	} else {
+		refundErr = model.IncreaseUserQuota(task.UserId, quota, false)
+	}
+	if refundErr != nil {
+		logger.LogWarn(ctx, common.LogText("failed to refund Midjourney user quota, task %s: %s", task.MjId, refundErr.Error()))
 		return false
 	}
 

@@ -90,6 +90,15 @@ func UserCheckin(userId int) (*Checkin, error) {
 	return userCheckinWithTransaction(checkin, userId, quotaAwarded)
 }
 
+// checkinBonusCredit 构造签到奖励在跟踪钱包中的入账来源。签到奖励不计佣。
+func checkinBonusCredit(userId int, checkin *Checkin, quotaAwarded int) AffiliateWalletCreditCommand {
+	return AffiliateWalletCreditCommand{
+		UserID: userId, BusinessKey: "checkin:" + checkin.CheckinDate,
+		SourceType: "checkin", SourceID: checkin.CheckinDate, Kind: "checkin",
+		Quota: int64(quotaAwarded),
+	}
+}
+
 // userCheckinWithTransaction 使用事务执行签到（适用于 MySQL 和 PostgreSQL）
 func userCheckinWithTransaction(checkin *Checkin, userId int, quotaAwarded int) (*Checkin, error) {
 	err := DB.Transaction(func(tx *gorm.DB) error {
@@ -100,6 +109,16 @@ func userCheckinWithTransaction(checkin *Checkin, userId int, quotaAwarded int) 
 		}
 
 		// 步骤2: 在事务中增加用户额度
+		tracked, err := IsAffiliateWalletTracked(userId)
+		if err != nil {
+			return common.NewMessage("Check-in failed: quota update error")
+		}
+		if tracked {
+			if err := ApplyAffiliateWalletCreditTx(tx, checkinBonusCredit(userId, checkin, quotaAwarded)); err != nil {
+				return common.NewMessage("Check-in failed: quota update error")
+			}
+			return nil
+		}
 		if err := tx.Model(&User{}).Where("id = ?", userId).
 			Update("quota", gorm.Expr("quota + ?", quotaAwarded)).Error; err != nil {
 			return common.NewMessage("Check-in failed: quota update error")
@@ -131,7 +150,19 @@ func userCheckinWithoutTransaction(checkin *Checkin, userId int, quotaAwarded in
 
 	// 步骤2: 增加用户额度
 	// 使用 db=true 强制直接写入数据库，不使用批量更新
-	if err := IncreaseUserQuota(userId, quotaAwarded, true); err != nil {
+	tracked, err := IsAffiliateWalletTracked(userId)
+	if err != nil {
+		DB.Delete(checkin)
+		return nil, common.NewMessage("Check-in failed: quota update error")
+	}
+	if tracked {
+		err = DB.Transaction(func(tx *gorm.DB) error {
+			return ApplyAffiliateWalletCreditTx(tx, checkinBonusCredit(userId, checkin, quotaAwarded))
+		})
+	} else {
+		err = IncreaseUserQuota(userId, quotaAwarded, true)
+	}
+	if err != nil {
 		// 如果增加额度失败，需要回滚签到记录
 		DB.Delete(checkin)
 		return nil, common.NewMessage("Check-in failed: quota update error")

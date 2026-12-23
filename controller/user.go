@@ -430,7 +430,8 @@ func GetUser(c *gin.Context) {
 }
 
 type TransferAffQuotaRequest struct {
-	Quota int `json:"quota" binding:"required"`
+	Quota          int    `json:"quota" binding:"required"`
+	IdempotencyKey string `json:"idempotency_key"`
 }
 
 func TransferAffQuota(c *gin.Context) {
@@ -439,17 +440,12 @@ func TransferAffQuota(c *gin.Context) {
 	}
 
 	id := c.GetInt("id")
-	user, err := model.GetUserById(id, true)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
 	tran := TransferAffQuotaRequest{}
 	if err := c.ShouldBindJSON(&tran); err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	err = user.TransferAffQuotaToQuota(tran.Quota)
+	err := model.TransferAffiliateRewards(model.AffiliateTransferCommand{UserID: id, Quota: tran.Quota, RequestID: tran.IdempotencyKey})
 	var message *common.Message
 	if errors.As(err, &message) {
 		common.ApiError(c, err)

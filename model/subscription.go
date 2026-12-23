@@ -777,6 +777,7 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 	var logPlanTitle string
 	var logMoney float64
 	var chargedQuota int
+	var trackedWallet bool
 	var upgradeGroup string
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		plan, err := getSubscriptionPlanByIdTx(tx, planId)
@@ -802,14 +803,9 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		if err := lockForUpdate(tx).Where("id = ?", userId).First(&user).Error; err != nil {
 			return err
 		}
+		trackedWallet = user.AffiliateWalletTracked
 		if requiredQuota > 0 && user.Quota < requiredQuota {
 			return common.NewMessage("Insufficient balance")
-		}
-		if requiredQuota > 0 {
-			if err := tx.Model(&User{}).Where("id = ?", userId).
-				Update("quota", gorm.Expr("quota - ?", requiredQuota)).Error; err != nil {
-				return err
-			}
 		}
 
 		subscription, err := CreateUserSubscriptionFromPlanTx(tx, userId, plan, PaymentMethodBalance)
@@ -834,6 +830,25 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		if err := tx.Create(order).Error; err != nil {
 			return err
 		}
+		if requiredQuota > 0 {
+			if user.AffiliateWalletTracked {
+				if _, err := reserveAffiliateWalletTx(tx, AffiliateWalletReserveCommand{UserID: userId, RequestID: "subscription:" + tradeNo, TargetQuota: int64(requiredQuota)}, nil, false); err != nil {
+					return err
+				}
+				if _, err := settleAffiliateWalletTx(tx, userId, "subscription:"+tradeNo, int64(requiredQuota), false); err != nil {
+					return err
+				}
+			} else {
+				result := tx.Model(&User{}).Where("id = ? AND quota >= ?", userId, requiredQuota).
+					Update("quota", gorm.Expr("quota - ?", requiredQuota))
+				if result.Error != nil {
+					return result.Error
+				}
+				if result.RowsAffected != 1 {
+					return common.NewMessage("Insufficient balance")
+				}
+			}
+		}
 
 		logPlanTitle = plan.Title
 		logMoney = plan.PriceAmount
@@ -847,7 +862,7 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		return err
 	}
 
-	if chargedQuota > 0 {
+	if chargedQuota > 0 && !trackedWallet {
 		if err := cacheDecrUserQuota(userId, int64(chargedQuota)); err != nil {
 			common.SysLog(common.LogText("failed to decrease user quota cache after subscription balance purchase: %s", err.Error()))
 		}
