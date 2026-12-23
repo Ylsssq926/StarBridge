@@ -168,6 +168,13 @@ func TryReserveUserQuota(id int, quota int) (bool, error) {
 	if quota == 0 {
 		return true, nil
 	}
+	tracked, err := IsAffiliateWalletTracked(id)
+	if err != nil {
+		return false, err
+	}
+	if tracked {
+		return false, ErrAffiliateWalletIdentityRequired
+	}
 	if !common.RedisEnabled {
 		return reserveUserQuotaDB(id, quota)
 	}

@@ -202,18 +202,19 @@ func runMidjourneyTaskUpdateOnce(ctx context.Context, report func(processed, tot
 			}
 
 			shouldReturnQuota := false
-			if (task.Progress != "100%" && responseItem.FailReason != "") || (task.Progress == "100%" && task.Status == "FAILURE") {
+			if (task.Progress != "100%" && responseItem.FailReason != "") || task.Status == "FAILURE" {
 				logger.LogInfo(ctx, common.LogText("%s failed: %s", task.MjId, task.FailReason))
 				task.Progress = "100%"
-				if task.Quota != 0 {
-					shouldReturnQuota = true
-				}
+				task.Status = "FAILURE"
+				shouldReturnQuota = task.Quota != 0
 			}
 			won, err := task.UpdateWithStatus(preStatus)
 			if err != nil {
 				logger.LogError(ctx, common.LogText("UpdateMidjourneyTask task error: %s", err.Error()))
 			} else if won && shouldReturnQuota {
 				service.RefundMidjourneyQuota(ctx, task, "Composition failed")
+			} else if won && task.Status == "SUCCESS" {
+				service.FinalizeMidjourneyTrackedCharge(ctx, task)
 			}
 		}
 	}

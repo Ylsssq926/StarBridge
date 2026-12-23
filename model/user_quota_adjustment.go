@@ -56,10 +56,13 @@ func AdjustUserQuota(userID, operatorRole int, mode string, value int) (*UserQuo
 		if err != nil {
 			return ErrWalletQuotaLimitExceeded
 		}
-		// An unchanged override is a successful operation, including on MySQL
-		// configurations that count only changed rows in RowsAffected.
-		if after != user.Quota {
-			result := tx.Model(&User{}).Where("id = ?", userID).Update("quota", after)
+		delta := int64(after) - int64(user.Quota)
+		if user.AffiliateWalletTracked && delta != 0 {
+			if err := ApplyAffiliateWalletAdjustmentTx(tx, userID, common.NewRequestId(), delta); err != nil {
+				return err
+			}
+		} else if after != user.Quota {
+			result := tx.Model(&User{}).Where("id = ? AND quota = ?", userID, user.Quota).Update("quota", after)
 			if result.Error != nil {
 				return result.Error
 			}

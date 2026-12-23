@@ -18,6 +18,41 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
 
+export interface AffiliateSaleProofItem {
+  redemption_id?:number
+  code?:string
+  face_value_fen:number
+  face_value_quota:number
+  batch_reference:string
+}
+export interface AffiliateSaleProofResult {
+  redemption_id:number
+  status:string
+  reason?:string
+  face_value_fen:number
+  face_value_quota:number
+}
+export interface AffiliateSaleProofResponse {
+  success:boolean
+  message?:string
+  data?:{
+    items:AffiliateSaleProofResult[]
+    created:number
+    existing:number
+    rejected:number
+    snapshot?:{price:string;quota_per_unit:string}
+  }
+}
+export async function previewAffiliateSaleProofs(request:{items:AffiliateSaleProofItem[]}):Promise<AffiliateSaleProofResponse>{
+ const result=await api.post('/api/affiliate/admin/sale-proofs/preview',request)
+ return result.data
+}
+export async function confirmAffiliateSaleProofs(request:{items:AffiliateSaleProofItem[];snapshot?:{price:string;quota_per_unit:string}}):Promise<AffiliateSaleProofResponse>{
+ const result=await api.post('/api/affiliate/admin/sale-proofs/confirm',request)
+ return result.data
+}
+
+
 import type {
   Redemption,
   ApiResponse,

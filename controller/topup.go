@@ -607,7 +607,8 @@ func GetAllTopUps(c *gin.Context) {
 }
 
 type AdminCompleteTopupRequest struct {
-	TradeNo string `json:"trade_no"`
+	TradeNo         string `json:"trade_no"`
+	ReceivedPayment bool   `json:"received_payment"`
 }
 
 // AdminCompleteTopUp 管理员补单接口
@@ -622,7 +623,7 @@ func AdminCompleteTopUp(c *gin.Context) {
 	LockOrder(req.TradeNo)
 	defer UnlockOrder(req.TradeNo)
 
-	if err := model.ManualCompleteTopUp(req.TradeNo, c.ClientIP()); err != nil {
+	if err := model.ManualCompleteTopUp(req.TradeNo, c.ClientIP(), req.ReceivedPayment); err != nil {
 		common.ApiError(c, err)
 		return
 	}

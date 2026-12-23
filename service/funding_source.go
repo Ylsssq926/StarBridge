@@ -33,13 +33,25 @@ type FundingSource interface {
 var ErrInsufficientWalletQuota = errors.New("wallet quota insufficient")
 
 type WalletFunding struct {
-	userId   int
-	consumed int // 实际预扣的用户额度
+	userId    int
+	consumed  int
+	requestId string
+	tracked   bool
 }
 
 func (w *WalletFunding) Source() string { return BillingSourceWallet }
 
 func (w *WalletFunding) PreConsume(amount int) error {
+	if w.tracked {
+		_, err := model.ReserveAffiliateWallet(model.AffiliateWalletReserveCommand{UserID: w.userId, RequestID: w.requestId, TargetQuota: int64(w.consumed) + int64(amount)})
+		if errors.Is(err, model.ErrAffiliateWalletInsufficient) {
+			return ErrInsufficientWalletQuota
+		}
+		if err == nil {
+			w.consumed += amount
+		}
+		return err
+	}
 	if amount <= 0 {
 		return nil
 	}
@@ -56,6 +68,10 @@ func (w *WalletFunding) PreConsume(amount int) error {
 }
 
 func (w *WalletFunding) Settle(delta int) error {
+	if w.tracked {
+		_, err := model.FinalizeAffiliateWallet(model.AffiliateWalletFinalizeCommand{UserID: w.userId, RequestID: w.requestId, ActualQuota: int64(w.consumed) + int64(delta)})
+		return err
+	}
 	if delta == 0 {
 		return nil
 	}
@@ -66,6 +82,10 @@ func (w *WalletFunding) Settle(delta int) error {
 }
 
 func (w *WalletFunding) Refund() error {
+	if w.tracked {
+		_, err := model.RefundAffiliateWallet(model.AffiliateWalletRefundCommand{UserID: w.userId, RequestID: w.requestId})
+		return err
+	}
 	if w.consumed <= 0 {
 		return nil
 	}

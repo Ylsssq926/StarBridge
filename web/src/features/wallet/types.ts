@@ -218,7 +218,77 @@ export interface AmountRequest {
 export interface AffiliateTransferRequest {
   /** Quota amount to transfer */
   quota: number
+  idempotency_key: string
 }
+
+export interface AffiliatePartnerSummary {
+  id: number
+  user_id: number
+  status: 'active' | 'paused' | 'stopped' | 'terminated'
+  allowed_plan_version_ids: string | number[]
+  current_plan_version_id: number | null
+  starts_at: number
+  ends_at: number | null
+}
+
+export interface AffiliateSummary {
+  partner: AffiliatePartnerSummary | null
+  selection_version: number
+  plan: { id: number; plan_key: string; version: number } | null
+  invites: number
+  pending_fen: number
+  current_plan_version_id?: number | null
+  available_quota: number
+  net_reward_fen: number
+  receivable_quota: number
+  blocked_reason: string
+}
+
+export interface AffiliatePlan {
+  id: number
+  plan_key: string
+  version: number
+  revision: number
+  status: 'draft' | 'published'
+  mode: 'quality_first_funding' | 'volume_first_funding' | 'consumption_window'
+  release_key: string | null
+  open_for_selection: boolean
+  release_ready?: boolean
+  starts_at: number
+  ends_at: number | null
+  rules_json: string
+}
+
+export interface AffiliateCommissionRecord {
+  id: number
+  mode: AffiliatePlan['mode']
+  status: string
+  target_reward_fen: number
+  approved_reward_fen: number
+  released_reward_fen: number
+  reclaimed_reward_fen: number
+  budget_month: string
+  blocked_reason?: string
+  rule_snapshot?: string
+}
+
+export interface AffiliateListResponse<T> {
+  success?: boolean
+  message?: string
+  data?: { items: T[]; total: number }
+}
+
+export interface AffiliateSummaryResponse {
+  success?: boolean
+  message?: string
+  data?: AffiliateSummary
+}
+
+export interface AffiliateSelectionRequest {
+  plan_version_id: number
+  expected_version: number
+}
+
 
 /**
  * User wallet data

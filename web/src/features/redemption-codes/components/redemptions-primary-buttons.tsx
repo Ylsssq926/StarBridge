@@ -18,6 +18,9 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { RedemptionsSalesImportDialog } from './redemptions-sales-import-dialog'
+import { useAuthStore } from '@/stores/auth-store'
+import { ROLE } from '@/lib/roles'
 import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -32,6 +35,8 @@ import { useRedemptions } from './redemptions-provider'
 export function RedemptionsPrimaryButtons() {
   const { t } = useTranslation()
   const { setOpen, triggerRefresh } = useRedemptions()
+  const isRoot=useAuthStore(state=>state.auth.user?.role===ROLE.SUPER_ADMIN)
+  const [salesImportOpen,setSalesImportOpen]=useState(false)
   const [showDeleteInvalidConfirm, setShowDeleteInvalidConfirm] =
     useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -60,6 +65,7 @@ export function RedemptionsPrimaryButtons() {
   return (
     <>
       <div className='flex flex-wrap gap-2'>
+        {isRoot&&<Button size='sm' variant='outline' onClick={()=>setSalesImportOpen(true)}>{t('Import sold codes')}</Button>}
         <Button
           size='sm'
           variant='outline'
@@ -74,6 +80,7 @@ export function RedemptionsPrimaryButtons() {
         </Button>
       </div>
 
+      <RedemptionsSalesImportDialog open={salesImportOpen} onOpenChange={setSalesImportOpen} onConfirmed={triggerRefresh}/>
       <ConfirmDialog
         destructive
         open={showDeleteInvalidConfirm}

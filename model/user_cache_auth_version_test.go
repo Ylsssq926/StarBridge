@@ -55,6 +55,139 @@ func useUserCacheMiniRedis(t *testing.T) *miniredis.Miniredis {
 	return server
 }
 
+func TestAffiliateWalletCreditCacheReceiptReplayAndMAC(t *testing.T) {
+	truncateTables(t)
+	useUserCacheMiniRedis(t)
+
+	user := User{Username: "credit-cache-replay", Role: common.RoleCommonUser, Status: common.UserStatusEnabled,
+		AuthVersion: 1, Group: "default", Quota: 100}
+	require.NoError(t, DB.Create(&user).Error)
+	require.NoError(t, populateUserCache(user))
+	receipt := AffiliateWalletCreditReceipt{UserID: user.Id, BusinessKey: "transfer:user:1:replay", Quota: 25, Version: 1}
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", user.Id).Updates(map[string]any{
+		"quota": 125, "affiliate_wallet_credit_version": 1,
+	}).Error)
+	require.NoError(t, DB.Create(&receipt).Error)
+
+	require.NoError(t, syncAffiliateWalletCreditReceipt(receipt))
+	require.NoError(t, syncAffiliateWalletCreditReceipt(receipt))
+
+	cached, err := cacheGetUserBase(user.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 125, cached.Quota)
+	assert.EqualValues(t, 1, cached.AffiliateWalletCreditVersion)
+	assert.EqualValues(t, 1, cached.AffiliateWalletCreditHydratedVersion)
+	var savedReceipt AffiliateWalletCreditReceipt
+	require.NoError(t, DB.First(&savedReceipt, receipt.ID).Error)
+	assert.True(t, savedReceipt.CacheSynced)
+}
+
+func TestAffiliateWalletCreditCacheReceiptsReplayInVersionOrder(t *testing.T) {
+	truncateTables(t)
+	useUserCacheMiniRedis(t)
+
+	user := User{Username: "credit-cache-order", Role: common.RoleCommonUser, Status: common.UserStatusEnabled,
+		AuthVersion: 1, Group: "default", Quota: 100}
+	require.NoError(t, DB.Create(&user).Error)
+	require.NoError(t, populateUserCache(user))
+	first := AffiliateWalletCreditReceipt{UserID: user.Id, BusinessKey: "transfer:user:1:first", Quota: 20, Version: 1}
+	second := AffiliateWalletCreditReceipt{UserID: user.Id, BusinessKey: "transfer:user:1:second", Quota: 30, Version: 2}
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", user.Id).Updates(map[string]any{
+		"quota": 150, "affiliate_wallet_credit_version": 2,
+	}).Error)
+	require.NoError(t, DB.Create(&first).Error)
+	require.NoError(t, DB.Create(&second).Error)
+
+	assert.ErrorIs(t, syncAffiliateWalletCreditReceipt(second), ErrUserAuthCachePending)
+	require.NoError(t, syncAffiliateWalletCreditReceipt(first))
+	require.NoError(t, syncAffiliateWalletCreditReceipt(second))
+
+	cached, err := cacheGetUserBase(user.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 150, cached.Quota)
+	assert.EqualValues(t, 2, cached.AffiliateWalletCreditVersion)
+}
+
+func TestAffiliateWalletCreditCacheColdHydrationDoesNotDoubleGrant(t *testing.T) {
+	truncateTables(t)
+	useUserCacheMiniRedis(t)
+
+	user := User{Username: "credit-cache-hydration", Role: common.RoleCommonUser, Status: common.UserStatusEnabled,
+		AuthVersion: 1, Group: "default", Quota: 160, AffiliateWalletCreditVersion: 1}
+	require.NoError(t, DB.Create(&user).Error)
+	receipt := AffiliateWalletCreditReceipt{UserID: user.Id, BusinessKey: "transfer:user:1:hydrated", Quota: 60, Version: 1}
+	require.NoError(t, DB.Create(&receipt).Error)
+
+	require.NoError(t, syncAffiliateWalletCreditReceipt(receipt))
+
+	cached, err := cacheGetUserBase(user.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 160, cached.Quota)
+	assert.EqualValues(t, 1, cached.AffiliateWalletCreditVersion)
+	assert.EqualValues(t, 1, cached.AffiliateWalletCreditHydratedVersion)
+}
+
+func TestAffiliateWalletCreditCacheStaleHydrationPreservesQuotaAndVersion(t *testing.T) {
+	truncateTables(t)
+	useUserCacheMiniRedis(t)
+
+	user := User{Username: "credit-cache-stale-hydration", Role: common.RoleCommonUser, Status: common.UserStatusEnabled,
+		AuthVersion: 1, Group: "default", Quota: 150, AffiliateWalletCreditVersion: 1}
+	require.NoError(t, DB.Create(&user).Error)
+	cacheSnapshot := user
+	cacheSnapshot.Quota = 100
+	cacheSnapshot.AffiliateWalletCreditVersion = 0
+	require.NoError(t, populateUserCache(cacheSnapshot))
+	result, err := cacheApplyUserQuotaDelta(user.Id, -30)
+	require.NoError(t, err)
+	require.Equal(t, cacheQuotaOK, result)
+
+	require.NoError(t, updateUserCache(user))
+	cached, err := cacheGetUserBase(user.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 70, cached.Quota)
+	assert.EqualValues(t, 0, cached.AffiliateWalletCreditVersion)
+}
+
+func TestAffiliateWalletCreditCachePreservesConcurrentQuotaDebit(t *testing.T) {
+	truncateTables(t)
+	useUserCacheMiniRedis(t)
+
+	user := User{Username: "credit-cache-concurrent", Role: common.RoleCommonUser, Status: common.UserStatusEnabled,
+		AuthVersion: 1, Group: "default", Quota: 100}
+	require.NoError(t, DB.Create(&user).Error)
+	require.NoError(t, populateUserCache(user))
+	receipt := AffiliateWalletCreditReceipt{UserID: user.Id, BusinessKey: "transfer:user:1:concurrent", Quota: 50, Version: 1}
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", user.Id).Updates(map[string]any{
+		"quota": 150, "affiliate_wallet_credit_version": 1,
+	}).Error)
+	require.NoError(t, DB.Create(&receipt).Error)
+
+	start := make(chan struct{})
+	debitResult := make(chan error, 1)
+	creditResult := make(chan error, 1)
+	go func() {
+		<-start
+		result, err := cacheApplyUserQuotaDelta(user.Id, -30)
+		if err == nil && result != cacheQuotaOK {
+			err = ErrUserAuthCachePending
+		}
+		debitResult <- err
+	}()
+	go func() {
+		<-start
+		creditResult <- syncAffiliateWalletCreditReceipt(receipt)
+	}()
+	close(start)
+	require.NoError(t, <-debitResult)
+	require.NoError(t, <-creditResult)
+
+	cached, err := cacheGetUserBase(user.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 120, cached.Quota)
+	assert.EqualValues(t, 1, cached.AffiliateWalletCreditVersion)
+}
+
 func TestUserAuthFenceRollbackExpiresAndRecovers(t *testing.T) {
 	truncateTables(t)
 	server := useUserCacheMiniRedis(t)

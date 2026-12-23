@@ -497,6 +497,42 @@ func TestPrepareTieredBillingForSelectedGroupTopUpArrearsAllowsNegativeBalance(t
 	assert.Equal(t, -10_000, userQuota)
 }
 
+func TestAffiliateBillingSessionPersistsZeroDeltaAndRefund(t *testing.T) {
+	truncate(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.AffiliateTrackedWallet{}, &model.AffiliateFundingLot{}, &model.AffiliateWalletOperation{}))
+	const userID = 1702
+	seedUser(t, userID, 20)
+	require.NoError(t, model.DB.Model(&model.User{}).Where("id = ?", userID).Update("affiliate_wallet_tracked", true).Error)
+	require.NoError(t, model.DB.Create(&model.AffiliateTrackedWallet{UserID: userID, Version: 1}).Error)
+	require.NoError(t, model.DB.Create(&model.AffiliateFundingLot{UserID: userID, SourceType: "epay", SourceID: "test", Kind: "paid", OriginalQuota: 20, AvailableQuota: 20}).Error)
+	t.Cleanup(func() {
+		assert.NoError(t, model.DB.Where("user_id = ?", userID).Delete(&model.AffiliateWalletOperation{}).Error)
+		assert.NoError(t, model.DB.Where("user_id = ?", userID).Delete(&model.AffiliateFundingLot{}).Error)
+		assert.NoError(t, model.DB.Where("user_id = ?", userID).Delete(&model.AffiliateTrackedWallet{}).Error)
+	})
+	funding := &WalletFunding{userId: userID, requestId: "affiliate-zero-delta", tracked: true}
+	require.NoError(t, funding.PreConsume(10))
+	info := &relaycommon.RelayInfo{UserId: userID, IsPlayground: true}
+	session := &BillingSession{relayInfo: info, funding: funding, preConsumedQuota: 10}
+	require.NoError(t, session.Settle(10))
+	var operation model.AffiliateWalletOperation
+	require.NoError(t, model.DB.Where("user_id = ? AND request_id = ?", userID, "affiliate-zero-delta").First(&operation).Error)
+	assert.Equal(t, "finalized", operation.Status)
+	assert.EqualValues(t, 10, operation.ActualQuota)
+	require.NoError(t, session.Settle(10))
+	balance, err := model.GetUserQuota(userID, true)
+	require.NoError(t, err)
+	assert.Equal(t, 10, balance)
+
+	funding = &WalletFunding{userId: userID, requestId: "affiliate-refund", tracked: true}
+	require.NoError(t, funding.PreConsume(5))
+	require.NoError(t, funding.Refund())
+	require.NoError(t, funding.Refund())
+	balance, err = model.GetUserQuota(userID, true)
+	require.NoError(t, err)
+	assert.Equal(t, 10, balance)
+}
+
 func TestBillingSessionReserveWalletTopUpDecrementsBalance(t *testing.T) {
 	truncate(t)
 

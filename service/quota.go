@@ -86,8 +86,8 @@ func calculateAudioQuota(info QuotaInfo) (int, *common.QuotaClamp) {
 }
 
 // PreWssConsumeQuota charges the usage of one Realtime response and returns
-// the quota it charged.
-func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.RealtimeUsage) (int, error) {
+// the quota it charged. operationKey names this charge for a tracked wallet.
+func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *dto.RealtimeUsage, operationKey string) (int, error) {
 	if relayInfo.UsePrice {
 		return 0, nil
 	}
@@ -148,7 +148,7 @@ func PreWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usag
 		return 0, fmt.Errorf("token quota is not enough, token remain quota: %s, need quota: %s", logger.FormatQuota(token.RemainQuota), logger.FormatQuota(quota))
 	}
 
-	err = PostConsumeQuota(relayInfo, quota, 0, false)
+	err = PostConsumeQuotaWithOperation(relayInfo, quota, 0, false, relayInfo.RequestId+":"+operationKey)
 	if err != nil {
 		return 0, err
 	}
@@ -448,12 +448,37 @@ type postConsumeQuotaResult struct {
 	TokenApplied   bool
 }
 
-func PostConsumeQuota(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail bool) error {
-	_, err := postConsumeQuotaWithResult(relayInfo, quota, preConsumedQuota, sendEmail)
+// chargeTrackedWallet charges quota through the tracked wallet under one stable
+// operation identity, so the consumption keeps its funding-lot provenance and a
+// replayed charge is applied only once. A charge that may still be reversed
+// stays a reservation until its caller finalizes it.
+func chargeTrackedWallet(userID int, operationID string, quota int, deferSettle bool) error {
+	if operationID == "" {
+		return model.ErrAffiliateWalletIdentityRequired
+	}
+	if _, err := model.ReserveAffiliateWallet(model.AffiliateWalletReserveCommand{UserID: userID, RequestID: operationID, TargetQuota: int64(quota)}); err != nil {
+		return err
+	}
+	if deferSettle {
+		return nil
+	}
+	_, err := model.FinalizeAffiliateWallet(model.AffiliateWalletFinalizeCommand{UserID: userID, RequestID: operationID, ActualQuota: int64(quota)})
 	return err
 }
 
-func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail bool) (result postConsumeQuotaResult, err error) {
+func PostConsumeQuota(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail bool) error {
+	return PostConsumeQuotaWithOperation(relayInfo, quota, preConsumedQuota, sendEmail, relayInfo.RequestId+":consume")
+}
+
+// PostConsumeQuotaWithOperation charges quota immediately. operationID names the
+// wallet operation a tracked wallet records for this charge, so every charge
+// keeps its own funding-lot provenance and a replayed charge is not applied twice.
+func PostConsumeQuotaWithOperation(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail bool, operationID string) error {
+	_, err := postConsumeQuotaWithResult(relayInfo, quota, preConsumedQuota, sendEmail, operationID, false)
+	return err
+}
+
+func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, preConsumedQuota int, sendEmail bool, operationID string, deferTrackedSettle bool) (result postConsumeQuotaResult, err error) {
 
 	// 1) Consume from wallet quota OR subscription item
 	if relayInfo != nil && relayInfo.BillingSource == BillingSourceSubscription {
@@ -469,9 +494,23 @@ func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, pre
 		}
 	} else {
 		// Wallet
-		if quota > 0 {
+		tracked, trackErr := model.IsAffiliateWalletTracked(relayInfo.UserId)
+		if trackErr != nil {
+			return result, trackErr
+		}
+		switch {
+		case tracked && quota < 0:
+			// A tracked refund must name the reservation it reverses; an
+			// unidentified credit would create balance without a funding lot.
+			return result, errors.New("tracked wallet refund requires an identified reservation")
+		case tracked && quota == 0:
+		case tracked:
+			if err := chargeTrackedWallet(relayInfo.UserId, operationID, quota, deferTrackedSettle); err != nil {
+				return result, err
+			}
+		case quota > 0:
 			err = model.DecreaseUserQuota(relayInfo.UserId, quota, false)
-		} else {
+		default:
 			err = model.IncreaseUserQuota(relayInfo.UserId, -quota, false)
 		}
 		if err != nil {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -58,6 +59,26 @@ func TestMain(m *testing.M) {
 		&model.Midjourney{},
 		&model.TopUp{},
 		&model.UserSubscription{},
+		&model.AffiliatePartner{},
+		&model.AffiliatePlanVersion{},
+		&model.AffiliateReleaseGate{},
+		&model.AffiliateAttribution{},
+		&model.AffiliateTrackedWallet{},
+		&model.AffiliateFundingLot{},
+		&model.AffiliateWalletOperation{},
+		&model.AffiliateWalletCreditReceipt{},
+		&model.AffiliateConsumptionAllocation{},
+		&model.AffiliateConsumptionSource{},
+		&model.AffiliateFundingRefund{},
+		&model.AffiliateReceivable{},
+		&model.AffiliateReceivableResolution{},
+		&model.AffiliateFundingEvent{},
+		&model.AffiliateSaleProof{},
+		&model.AffiliateSaleProofSnapshot{},
+		&model.AffiliateMonthlyBudget{},
+		&model.AffiliateCommission{},
+		&model.AffiliateLedgerEntry{},
+		&model.AffiliatePlanSelection{},
 		&model.SystemTask{},
 		&model.SystemTaskLock{},
 	); err != nil {
@@ -84,7 +105,22 @@ func truncate(t *testing.T) {
 		model.DB.Exec("DELETE FROM user_subscriptions")
 		model.DB.Exec("DELETE FROM system_task_locks")
 		model.DB.Exec("DELETE FROM system_tasks")
+		model.DB.Exec("DELETE FROM affiliate_wallet_operations")
+		model.DB.Exec("DELETE FROM affiliate_funding_lots")
+		model.DB.Exec("DELETE FROM affiliate_tracked_wallets")
 	})
+}
+
+// seedTrackedUser 创建带跟踪钱包的用户，期初余额记为不计佣的 opening 批次。
+func seedTrackedUser(t *testing.T, id int, quota int) {
+	t.Helper()
+	seedUser(t, id, quota)
+	require.NoError(t, model.DB.Model(&model.User{}).Where("id = ?", id).Update("affiliate_wallet_tracked", true).Error)
+	require.NoError(t, model.DB.Create(&model.AffiliateTrackedWallet{UserID: id, TrackedSince: time.Now().Unix(), Version: 1}).Error)
+	require.NoError(t, model.DB.Create(&model.AffiliateFundingLot{
+		UserID: id, SourceType: "opening", SourceID: "opening", Kind: "opening",
+		OriginalQuota: int64(quota), AvailableQuota: int64(quota),
+	}).Error)
 }
 
 func seedUser(t *testing.T, id int, quota int) {
@@ -1809,4 +1845,211 @@ func TestSettle_TokenRecalcFallsBackToCompletionTokens(t *testing.T) {
 			assert.Equal(t, testCase.wantQuota, task.Quota)
 		})
 	}
+}
+
+func getWalletOperation(t *testing.T, userID int, requestID string) model.AffiliateWalletOperation {
+	t.Helper()
+	var operation model.AffiliateWalletOperation
+	require.NoError(t, model.DB.Where("user_id = ? AND request_id = ?", userID, requestID).First(&operation).Error)
+	return operation
+}
+
+func getOpeningLot(t *testing.T, userID int) model.AffiliateFundingLot {
+	t.Helper()
+	var lot model.AffiliateFundingLot
+	require.NoError(t, model.DB.Where("user_id = ? AND source_type = ?", userID, "opening").First(&lot).Error)
+	return lot
+}
+
+func TestRecalculate_TrackedWalletFinalizesZeroDelta(t *testing.T) {
+	truncate(t)
+	ctx := context.Background()
+
+	const userID, tokenID, channelID = 20, 20, 20
+	const initQuota, preConsumed = 10000, 3000
+
+	seedTrackedUser(t, userID, initQuota)
+	seedToken(t, tokenID, userID, "sk-tracked-zero", 5000)
+	seedChannel(t, channelID)
+	seedChargedAccounting(t, userID, channelID, tokenID, preConsumed, 1)
+	_, err := model.ReserveAffiliateWallet(model.AffiliateWalletReserveCommand{UserID: userID, RequestID: "task-zero", TargetQuota: preConsumed})
+	require.NoError(t, err)
+
+	task := makeTask(userID, channelID, preConsumed, tokenID, BillingSourceWallet, 0)
+	task.PrivateData.WalletRequestID = "task-zero"
+	require.NoError(t, model.DB.Create(task).Error)
+
+	RecalculateTaskQuota(ctx, task, preConsumed, common.NewMessage("exact match"))
+
+	operation := getWalletOperation(t, userID, "task-zero")
+	assert.Equal(t, "finalized", operation.Status)
+	assert.Equal(t, int64(preConsumed), operation.ActualQuota)
+	assert.Equal(t, initQuota-preConsumed, getUserQuota(t, userID))
+	assert.Equal(t, int64(preConsumed), getOpeningLot(t, userID).ConsumedQuota)
+}
+
+func TestRecalculate_TrackedWalletSettlesDifference(t *testing.T) {
+	truncate(t)
+	ctx := context.Background()
+
+	const userID, tokenID, channelID = 21, 21, 21
+	const initQuota, preConsumed, actualQuota = 10000, 3000, 2000
+
+	seedTrackedUser(t, userID, initQuota)
+	seedToken(t, tokenID, userID, "sk-tracked-delta", 5000)
+	seedChannel(t, channelID)
+	seedChargedAccounting(t, userID, channelID, tokenID, preConsumed, 1)
+	_, err := model.ReserveAffiliateWallet(model.AffiliateWalletReserveCommand{UserID: userID, RequestID: "task-delta", TargetQuota: preConsumed})
+	require.NoError(t, err)
+
+	task := makeTask(userID, channelID, preConsumed, tokenID, BillingSourceWallet, 0)
+	task.PrivateData.WalletRequestID = "task-delta"
+	require.NoError(t, model.DB.Create(task).Error)
+
+	RecalculateTaskQuota(ctx, task, actualQuota, common.NewMessage("adaptor adjustment"))
+
+	operation := getWalletOperation(t, userID, "task-delta")
+	assert.Equal(t, "finalized", operation.Status)
+	assert.Equal(t, int64(actualQuota), operation.ActualQuota)
+	assert.Equal(t, initQuota-actualQuota, getUserQuota(t, userID))
+	assert.Equal(t, int64(actualQuota), getOpeningLot(t, userID).ConsumedQuota)
+}
+
+func TestRefundTaskQuota_TrackedWalletRefundsOnce(t *testing.T) {
+	truncate(t)
+	ctx := context.Background()
+
+	const userID, tokenID, channelID = 22, 22, 22
+	const initQuota, preConsumed = 10000, 3000
+
+	seedTrackedUser(t, userID, initQuota)
+	seedToken(t, tokenID, userID, "sk-tracked-refund", 5000)
+	seedChannel(t, channelID)
+	seedChargedAccounting(t, userID, channelID, tokenID, preConsumed, 1)
+	_, err := model.ReserveAffiliateWallet(model.AffiliateWalletReserveCommand{UserID: userID, RequestID: "task-refund", TargetQuota: preConsumed})
+	require.NoError(t, err)
+
+	task := makeTask(userID, channelID, preConsumed, tokenID, BillingSourceWallet, 0)
+	task.PrivateData.WalletRequestID = "task-refund"
+	require.NoError(t, model.DB.Create(task).Error)
+
+	assert.True(t, RefundTaskQuota(ctx, task, "task failed: upstream error"))
+	assert.Equal(t, initQuota, getUserQuota(t, userID))
+	assert.Equal(t, "refunded", getWalletOperation(t, userID, "task-refund").Status)
+	assert.Zero(t, getOpeningLot(t, userID).ConsumedQuota)
+
+	// 重复轮询不得再次退款。
+	assert.True(t, RefundTaskQuota(ctx, task, "duplicate poll"))
+	assert.Equal(t, initQuota, getUserQuota(t, userID))
+}
+
+func TestPostConsumeQuotaWithOperation_TrackedWalletChargesOnce(t *testing.T) {
+	truncate(t)
+
+	const userID, tokenID = 25, 25
+	const initQuota, charge = 10000, 2500
+
+	seedTrackedUser(t, userID, initQuota)
+	seedToken(t, tokenID, userID, "sk-tracked-direct", 5000)
+	info := &relaycommon.RelayInfo{
+		UserId:     userID,
+		TokenId:    tokenID,
+		TokenKey:   "sk-tracked-direct",
+		UserQuota:  initQuota,
+		UsingGroup: "default",
+		RequestId:  "wss-request",
+	}
+
+	require.NoError(t, PostConsumeQuotaWithOperation(info, charge, 0, false, "wss-request:wss:event_1"))
+	assert.Equal(t, initQuota-charge, getUserQuota(t, userID))
+	assert.Equal(t, "finalized", getWalletOperation(t, userID, "wss-request:wss:event_1").Status)
+	assert.Equal(t, int64(charge), getOpeningLot(t, userID).ConsumedQuota)
+
+	// 同一事件重放不得二次扣费。
+	require.Error(t, PostConsumeQuotaWithOperation(info, charge, 0, false, "wss-request:wss:event_1"))
+	assert.Equal(t, initQuota-charge, getUserQuota(t, userID))
+
+	// 未指明来源的退费不得进入跟踪钱包。
+	require.Error(t, PostConsumeQuotaWithOperation(info, -100, 0, false, "wss-request:refund"))
+	assert.Equal(t, initQuota-charge, getUserQuota(t, userID))
+}
+
+func TestMidjourneyTrackedWalletSettleAndRefund(t *testing.T) {
+	truncate(t)
+	ctx := context.Background()
+
+	const userID, tokenID, channelID = 23, 23, 23
+	const initQuota, chargedQuota = 10000, 3000
+
+	seedTrackedUser(t, userID, initQuota)
+	seedToken(t, tokenID, userID, "sk-tracked-mj", 5000)
+	seedChannel(t, channelID)
+
+	relayInfo := &relaycommon.RelayInfo{
+		UserId:      userID,
+		TokenId:     tokenID,
+		TokenKey:    "sk-tracked-mj",
+		UserQuota:   initQuota,
+		UsingGroup:  "default",
+		RequestId:   "mj-request",
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID},
+	}
+	task := &model.Midjourney{UserId: userID, Action: "IMAGINE", MjId: "mj-tracked", ChannelId: channelID, Progress: "0%"}
+
+	prepared, err := PrepareMidjourneyTaskBilling(relayInfo, task, chargedQuota, true)
+	require.NoError(t, err)
+	require.True(t, prepared)
+	require.NoError(t, task.Insert())
+
+	billed, err := SettleMidjourneyTaskBilling(relayInfo, task, prepared)
+	require.NoError(t, err)
+	require.True(t, billed)
+	assert.Equal(t, initQuota-chargedQuota, getUserQuota(t, userID))
+	assert.Equal(t, "reserved", getWalletOperation(t, userID, "mj:"+strconv.Itoa(task.Id)).Status)
+
+	assert.True(t, RefundMidjourneyQuota(ctx, task, "Composition failed"))
+	assert.Equal(t, initQuota, getUserQuota(t, userID))
+	assert.Equal(t, "refunded", getWalletOperation(t, userID, "mj:"+strconv.Itoa(task.Id)).Status)
+}
+
+func TestMidjourneyTrackedWalletFinalizesOnSuccess(t *testing.T) {
+	truncate(t)
+	ctx := context.Background()
+
+	const userID, tokenID, channelID = 24, 24, 24
+	const initQuota, chargedQuota = 10000, 3000
+
+	seedTrackedUser(t, userID, initQuota)
+	seedToken(t, tokenID, userID, "sk-tracked-mj-success", 5000)
+	seedChannel(t, channelID)
+
+	relayInfo := &relaycommon.RelayInfo{
+		UserId:      userID,
+		TokenId:     tokenID,
+		TokenKey:    "sk-tracked-mj-success",
+		UserQuota:   initQuota,
+		UsingGroup:  "default",
+		RequestId:   "mj-request-success",
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelId: channelID},
+	}
+	task := &model.Midjourney{UserId: userID, Action: "IMAGINE", MjId: "mj-tracked-success", ChannelId: channelID, Progress: "0%"}
+
+	prepared, err := PrepareMidjourneyTaskBilling(relayInfo, task, chargedQuota, true)
+	require.NoError(t, err)
+	require.NoError(t, task.Insert())
+	billed, err := SettleMidjourneyTaskBilling(relayInfo, task, prepared)
+	require.NoError(t, err)
+	require.True(t, billed)
+
+	FinalizeMidjourneyTrackedCharge(ctx, task)
+	assert.Equal(t, "reserved", getWalletOperation(t, userID, "mj:"+strconv.Itoa(task.Id)).Status)
+	assert.Zero(t, getOpeningLot(t, userID).ConsumedQuota)
+
+	task.Status = "SUCCESS"
+	FinalizeMidjourneyTrackedCharge(ctx, task)
+
+	operation := getWalletOperation(t, userID, "mj:"+strconv.Itoa(task.Id))
+	assert.Equal(t, "finalized", operation.Status)
+	assert.Equal(t, int64(chargedQuota), operation.ActualQuota)
+	assert.Equal(t, int64(chargedQuota), getOpeningLot(t, userID).ConsumedQuota)
 }
