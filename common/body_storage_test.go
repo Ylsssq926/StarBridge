@@ -17,6 +17,45 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMemoryStorageCloseReleasesOwnedReferences(t *testing.T) {
+	const payload = `{"input":"borrowed body"}`
+	before := GetDiskCacheStats()
+	storage := newMemoryStorage([]byte(payload))
+	t.Cleanup(func() { assert.NoError(t, storage.Close()) })
+	reader, err := storage.NewReader()
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, reader.Close()) })
+	borrowed, err := storage.Bytes()
+	require.NoError(t, err)
+
+	for range 2 {
+		require.NoError(t, storage.Close())
+		assert.Nil(t, storage.data, "closed storage must release its payload reference")
+		assert.Nil(t, storage.reader, "closed storage must release its reader reference")
+		assert.EqualValues(t, len(payload), storage.Size())
+		closed := GetDiskCacheStats()
+		assert.Equal(t, before.ActiveMemoryBuffers, closed.ActiveMemoryBuffers)
+		assert.Equal(t, before.CurrentMemoryUsageBytes, closed.CurrentMemoryUsageBytes)
+	}
+
+	data, err := io.ReadAll(reader)
+	require.NoError(t, err)
+	assert.Equal(t, payload, string(data))
+	assert.Equal(t, payload, string(borrowed))
+	data, err = storage.Bytes()
+	assert.ErrorIs(t, err, ErrStorageClosed)
+	assert.Nil(t, data)
+	n, err := storage.Read(make([]byte, 1))
+	assert.ErrorIs(t, err, ErrStorageClosed)
+	assert.Zero(t, n)
+	offset, err := storage.Seek(0, io.SeekStart)
+	assert.ErrorIs(t, err, ErrStorageClosed)
+	assert.Zero(t, offset)
+	closedReader, err := storage.NewReader()
+	assert.ErrorIs(t, err, ErrStorageClosed)
+	assert.Nil(t, closedReader)
+}
+
 func TestReplayableBodiesOverOneStorageKeepOwnCursors(t *testing.T) {
 	previous := GetDiskCacheConfig()
 	t.Cleanup(func() { SetDiskCacheConfig(previous) })
