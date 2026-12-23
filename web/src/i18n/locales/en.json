@@ -8110,6 +8110,22 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "1. Publish plans: create the three default plans, confirm the release evidence once, then publish each plan.": "1. Publish plans: create the three default plans, confirm the release evidence once, then publish each plan.",
+    "2. Add partners: set the monthly budget and select at least one published plan.": "2. Add partners: set the monthly budget and select at least one published plan.",
+    "3. Partner selection: the partner signs in to Wallet and selects an allowed plan before sharing the link.": "3. Partner selection: the partner signs in to Wallet and selects an allowed plan before sharing the link.",
+    "4. Referrals and rewards: new users register through the link; qualifying top-ups or imported sold codes create commissions.": "4. Referrals and rewards: new users register through the link; qualifying top-ups or imported sold codes create commissions.",
+    "Not selected yet": "Not selected yet",
+    "No published plan is available yet. Publish a plan first, then add partners.": "No published plan is available yet. Publish a plan first, then add partners.",
+    "Go to Plans": "Go to Plans",
+    "No published plan is available. Publish a plan in the Plans tab first.": "No published plan is available. Publish a plan in the Plans tab first.",
+    "Select at least one plan": "Select at least one plan",
+    "Default plans created": "Default plans created",
+    "No plans yet": "No plans yet",
+    "Create the three default plans with one shared release key, confirm the release evidence once, then publish them.": "Create the three default plans with one shared release key, confirm the release evidence once, then publish them.",
+    "Create default plans": "Create default plans",
+    "Plans sharing one release key become publishable after one evidence confirmation.": "Plans sharing one release key become publishable after one evidence confirmation.",
+    "Confirm the release evidence before publishing.": "Confirm the release evidence before publishing.",
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key."
   }
 }

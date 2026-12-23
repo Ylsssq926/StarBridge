@@ -494,6 +494,9 @@ func TestAffiliatePlanAssignmentAndSnapshot(t *testing.T) {
 	missing := command
 	missing.MonthlyBudgetFen = nil
 	require.ErrorIs(t, AssignAffiliatePartner(missing), ErrAffiliateInvalid)
+	noPlans := command
+	noPlans.AllowedPlanVersionIDs = nil
+	require.ErrorIs(t, AssignAffiliatePartner(noPlans), ErrAffiliateInvalid)
 	unauthorized := command
 	unauthorized.ActorID = user
 	require.ErrorIs(t, AssignAffiliatePartner(unauthorized), ErrAffiliateForbidden)

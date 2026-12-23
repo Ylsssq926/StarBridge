@@ -8110,6 +8110,22 @@
     "Zhipu": "智谱",
     "Zhipu GLM": "智谱GLM",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
+    "Zoom": "缩放",
+    "1. Publish plans: create the three default plans, confirm the release evidence once, then publish each plan.": "1. 发布方案：先创建三套默认方案，确认一次发布验收证据，再分别发布方案。",
+    "2. Add partners: set the monthly budget and select at least one published plan.": "2. 添加合伙人：设置月预算并勾选至少一个已发布方案。",
+    "3. Partner selection: the partner signs in to Wallet and selects an allowed plan before sharing the link.": "3. 合伙人自选：合伙人登录钱包页选择方案后，再分享推荐链接。",
+    "4. Referrals and rewards: new users register through the link; qualifying top-ups or imported sold codes create commissions.": "4. 归因与结算：新用户通过链接注册，符合条件的充值或已导入的售出兑换码会产生佣金。",
+    "Not selected yet": "尚未选择",
+    "No published plan is available yet. Publish a plan first, then add partners.": "还没有已发布方案。请先发布方案，再添加合伙人。",
+    "Go to Plans": "去方案页",
+    "No published plan is available. Publish a plan in the Plans tab first.": "当前没有已发布方案，请先到方案页发布方案。",
+    "Select at least one plan": "至少选择一个方案",
+    "Default plans created": "默认方案草稿已创建",
+    "No plans yet": "还没有方案",
+    "Create the three default plans with one shared release key, confirm the release evidence once, then publish them.": "可一键创建三套默认方案（共用同一个 Release key），确认一次发布验收证据后再分别发布。",
+    "Create default plans": "创建三套默认方案",
+    "Plans sharing one release key become publishable after one evidence confirmation.": "共用同一个 Release key 的方案，完成一次验收确认后即可分别发布。",
+    "Confirm the release evidence before publishing.": "发布前需要先确认发布验收证据。",
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "每项检查填写验收记录位置（Reference）和简短摘要或版本（Digest）。确认后不可修改，并解锁同一 Release key 下的所有方案。"
   }
 }

@@ -8110,6 +8110,22 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "1. Publish plans: create the three default plans, confirm the release evidence once, then publish each plan.": "1. Phát hành gói: tạo ba gói mặc định, xác nhận bằng chứng phát hành một lần, rồi phát hành từng gói.",
+    "2. Add partners: set the monthly budget and select at least one published plan.": "2. Thêm đối tác: đặt ngân sách tháng và chọn ít nhất một gói đã phát hành.",
+    "3. Partner selection: the partner signs in to Wallet and selects an allowed plan before sharing the link.": "3. Đối tác chọn gói: đối tác đăng nhập Ví, chọn một gói được phép trước khi chia sẻ liên kết.",
+    "4. Referrals and rewards: new users register through the link; qualifying top-ups or imported sold codes create commissions.": "4. Giới thiệu và thưởng: người dùng mới đăng ký qua liên kết; nạp tiền đủ điều kiện hoặc mã bán đã nhập tạo hoa hồng.",
+    "Not selected yet": "Chưa chọn",
+    "No published plan is available yet. Publish a plan first, then add partners.": "Chưa có gói nào được phát hành. Hãy phát hành gói trước rồi thêm đối tác.",
+    "Go to Plans": "Đến trang Gói",
+    "No published plan is available. Publish a plan in the Plans tab first.": "Chưa có gói nào được phát hành. Hãy phát hành gói trong tab Gói trước.",
+    "Select at least one plan": "Chọn ít nhất một gói",
+    "Default plans created": "Đã tạo các gói mặc định",
+    "No plans yet": "Chưa có gói nào",
+    "Create the three default plans with one shared release key, confirm the release evidence once, then publish them.": "Tạo ba gói mặc định với chung một khóa phát hành, xác nhận bằng chứng phát hành một lần rồi phát hành từng gói.",
+    "Create default plans": "Tạo ba gói mặc định",
+    "Plans sharing one release key become publishable after one evidence confirmation.": "Các gói dùng chung khóa phát hành sẽ có thể phát hành sau một lần xác nhận bằng chứng.",
+    "Confirm the release evidence before publishing.": "Xác nhận bằng chứng phát hành trước khi phát hành.",
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "Với mỗi kiểm tra, nhập nơi lưu hồ sơ nghiệm thu (Reference) và tóm tắt hoặc phiên bản ngắn (Digest). Xác nhận này là vĩnh viễn và mở khóa mọi gói có cùng khóa phát hành."
   }
 }

@@ -8110,6 +8110,22 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V 4",
-    "Zoom": "ズーム"
+    "Zoom": "ズーム",
+    "1. Publish plans: create the three default plans, confirm the release evidence once, then publish each plan.": "1. プランを公開：まず3つのデフォルトプランを作成し、リリース証跡を1回確認してから各プランを公開します。",
+    "2. Add partners: set the monthly budget and select at least one published plan.": "2. パートナー追加：月間予算を設定し、公開済みプランを1つ以上選択します。",
+    "3. Partner selection: the partner signs in to Wallet and selects an allowed plan before sharing the link.": "3. パートナー選択：パートナーはウォレットにログインして許可されたプランを選択してから紹介リンクを共有します。",
+    "4. Referrals and rewards: new users register through the link; qualifying top-ups or imported sold codes create commissions.": "4. 紹介と報酬：新規ユーザーがリンクから登録し、条件を満たすチャージまたはインポート済み販売コードが報酬を生みます。",
+    "Not selected yet": "未選択",
+    "No published plan is available yet. Publish a plan first, then add partners.": "公開済みプランがありません。先にプランを公開してからパートナーを追加してください。",
+    "Go to Plans": "プランへ移動",
+    "No published plan is available. Publish a plan in the Plans tab first.": "公開済みプランがありません。先にプランタブでプランを公開してください。",
+    "Select at least one plan": "プランを1つ以上選択してください",
+    "Default plans created": "デフォルトプランを作成しました",
+    "No plans yet": "プランがまだありません",
+    "Create the three default plans with one shared release key, confirm the release evidence once, then publish them.": "3つのデフォルトプランを共通のリリースキーで作成し、リリース証跡を1回確認してから個別に公開します。",
+    "Create default plans": "デフォルトプランを作成",
+    "Plans sharing one release key become publishable after one evidence confirmation.": "同じリリースキーを共有するプランは、証跡確認を1回行うと公開可能になります。",
+    "Confirm the release evidence before publishing.": "公開する前にリリース証跡を確認してください。",
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "各チェックについて、受入記録の保存場所（Reference）と短い要約またはバージョン（Digest）を入力してください。この確認は変更できず、同じリリースキーのすべてのプランを解放します。"
   }
 }

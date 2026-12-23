@@ -27,6 +27,7 @@ import {
   statuses,
   type AffiliatePartner,
   type AffiliatePlanVersion,
+  type Draft,
   type Mode,
   type Period,
   type Rules,
@@ -179,6 +180,10 @@ export const partnerSchema = z
     path: ['reason'],
     message: 'Required',
   })
+  .refine((value) => value.allowed_plan_version_ids.length > 0, {
+    path: ['allowed_plan_version_ids'],
+    message: 'Select at least one plan',
+  })
 
 export const planSchema = z
   .object({
@@ -262,6 +267,65 @@ export const planSchema = z
   })
 
 export type PlanInput = z.input<typeof planSchema>
+
+export const defaultAffiliateReleaseKey = 'starbridge-affiliate-v1'
+
+export function defaultAffiliateDrafts(releaseKey: string): Draft[] {
+  const shared = { per_invitee_cap_fen: 5000, window_seconds: 30 * day }
+  return [
+    {
+      plan_key: 'quality_first_funding',
+      version: 1,
+      release_key: releaseKey,
+      starts_at: 0,
+      ends_at: null,
+      expected_revision: 0,
+      rules: {
+        mode: 'quality_first_funding',
+        quality: {
+          ...shared,
+          minimum_fen: 2000,
+          base_rate_bps: 800,
+          upper_tier_minimum_fen: 20000,
+          upper_rate_bps: 1000,
+        },
+      },
+    },
+    {
+      plan_key: 'volume_first_funding',
+      version: 1,
+      release_key: releaseKey,
+      starts_at: 0,
+      ends_at: null,
+      expected_revision: 0,
+      rules: {
+        mode: 'volume_first_funding',
+        volume: {
+          ...shared,
+          minimum_fen: 2000,
+          rate_bps: 1500,
+          per_invitee_cap_fen: 1000,
+        },
+      },
+    },
+    {
+      plan_key: 'consumption_window',
+      version: 1,
+      release_key: releaseKey,
+      starts_at: 0,
+      ends_at: null,
+      expected_revision: 0,
+      rules: {
+        mode: 'consumption_window',
+        consumption: {
+          ...shared,
+          activation_minimum_fen: 2000,
+          rate_bps: 500,
+        },
+      },
+    },
+  ]
+}
 
 export function draftValues(mode: Mode, plan?: AffiliatePlanVersion): PlanInput {
   const rules = plan && readRules(plan)

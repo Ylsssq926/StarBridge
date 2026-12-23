@@ -43,7 +43,9 @@ export function PartnerDialog(props: {
     },
   })
   const status = useWatch({ control: form.control, name: 'status' })
-  const selected = useWatch({ control: form.control, name: 'allowed_plan_version_ids' })
+  const selectedValue = useWatch({ control: form.control, name: 'allowed_plan_version_ids' })
+  const selected = Array.isArray(selectedValue) ? selectedValue : []
+  const hasSelectedPlan = selected.length > 0
   const mutation = useMutation({
     mutationFn: (change: Assignment) => {
       if (partner) {
@@ -80,7 +82,7 @@ export function PartnerDialog(props: {
     <Dialog open onOpenChange={open=>{if(!open&&!mutation.isPending)props.onClose()}}
       title={partner ? t('Edit partner') : t('Add partner')}
       description={t('All plans share one budget. Budget changes take effect next month.')}
-      footer={<Button form='partner-assignment' type='submit' disabled={mutation.isPending}>{t('Review changes')}</Button>}>
+      footer={<Button form='partner-assignment' type='submit' disabled={mutation.isPending || !available.length || !hasSelectedPlan}>{t('Review changes')}</Button>}>
       <Form {...form}>
         <form id='partner-assignment' className='grid gap-3 sm:grid-cols-2' onSubmit={form.handleSubmit(input=>{
           const parsed=partnerSchema.parse(input)
@@ -100,7 +102,8 @@ export function PartnerDialog(props: {
           <p className='col-span-full text-xs text-muted-foreground'>{consequences[status]}</p>
           <fieldset className='col-span-full space-y-2'>
             <legend className='text-sm font-medium'>{t('Allowed plan versions')}</legend>
-            {!available.length&&<p className='text-sm text-muted-foreground'>{t('No plans available')}</p>}
+            {!available.length&&<p role='alert' className='rounded-md bg-destructive/10 p-2 text-sm text-destructive'>{t('No published plan is available. Publish a plan in the Plans tab first.')}</p>}
+            {available.length>0&&!hasSelectedPlan&&<p role='alert' className='text-sm text-destructive'>{t('Select at least one plan')}</p>}
             <div className='grid gap-2 sm:grid-cols-2'>
               {available.map(plan => <label key={plan.id} className='flex min-w-0 items-center gap-2 rounded-md border p-2 text-sm'>
                   <Checkbox checked={selected.includes(plan.id)} onCheckedChange={(checked) => {

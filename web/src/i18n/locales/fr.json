@@ -8110,6 +8110,22 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "1. Publish plans: create the three default plans, confirm the release evidence once, then publish each plan.": "1. Publier les offres : créez les trois offres par défaut, confirmez une fois les preuves de validation, puis publiez chaque offre.",
+    "2. Add partners: set the monthly budget and select at least one published plan.": "2. Ajouter des partenaires : définissez le budget mensuel et sélectionnez au moins une offre publiée.",
+    "3. Partner selection: the partner signs in to Wallet and selects an allowed plan before sharing the link.": "3. Choix du partenaire : le partenaire se connecte au portefeuille et sélectionne une offre autorisée avant de partager son lien.",
+    "4. Referrals and rewards: new users register through the link; qualifying top-ups or imported sold codes create commissions.": "4. Parrainage et récompenses : les nouveaux utilisateurs s'inscrivent via le lien ; les recharges éligibles ou les codes vendus importés génèrent des commissions.",
+    "Not selected yet": "Pas encore sélectionnée",
+    "No published plan is available yet. Publish a plan first, then add partners.": "Aucune offre publiée n'est disponible. Publiez d'abord une offre, puis ajoutez des partenaires.",
+    "Go to Plans": "Aller aux offres",
+    "No published plan is available. Publish a plan in the Plans tab first.": "Aucune offre publiée n'est disponible. Publiez d'abord une offre dans l'onglet Offres.",
+    "Select at least one plan": "Sélectionnez au moins une offre",
+    "Default plans created": "Offres par défaut créées",
+    "No plans yet": "Aucune offre pour le moment",
+    "Create the three default plans with one shared release key, confirm the release evidence once, then publish them.": "Créez les trois offres par défaut avec une clé de version commune, confirmez une fois les preuves de validation, puis publiez-les.",
+    "Create default plans": "Créer les offres par défaut",
+    "Plans sharing one release key become publishable after one evidence confirmation.": "Les offres partageant une même clé de version deviennent publiables après une confirmation des preuves.",
+    "Confirm the release evidence before publishing.": "Confirmez les preuves de validation avant de publier.",
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "Pour chaque contrôle, indiquez où se trouve le rapport d'acceptation (Reference) et un court résumé ou une version (Digest). Cette confirmation est définitive et débloque toutes les offres ayant la même clé de version."
   }
 }

@@ -8110,6 +8110,22 @@
     "Zhipu": "Zhipu",
     "Zhipu GLM": "Zhipu GLM",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "1. Publish plans: create the three default plans, confirm the release evidence once, then publish each plan.": "1. Опубликуйте тарифы: создайте три тарифа по умолчанию, один раз подтвердите доказательства выпуска, затем опубликуйте каждый тариф.",
+    "2. Add partners: set the monthly budget and select at least one published plan.": "2. Добавьте партнёров: укажите месячный бюджет и выберите хотя бы один опубликованный тариф.",
+    "3. Partner selection: the partner signs in to Wallet and selects an allowed plan before sharing the link.": "3. Выбор партнёра: партнёр входит в кошелёк и выбирает разрешённый тариф, после чего делится ссылкой.",
+    "4. Referrals and rewards: new users register through the link; qualifying top-ups or imported sold codes create commissions.": "4. Рефералы и награды: новые пользователи регистрируются по ссылке; подходящие пополнения или импортированные проданные коды создают комиссии.",
+    "Not selected yet": "Ещё не выбран",
+    "No published plan is available yet. Publish a plan first, then add partners.": "Опубликованных тарифов пока нет. Сначала опубликуйте тариф, затем добавляйте партнёров.",
+    "Go to Plans": "Перейти к тарифам",
+    "No published plan is available. Publish a plan in the Plans tab first.": "Опубликованных тарифов нет. Сначала опубликуйте тариф на вкладке «Тарифы».",
+    "Select at least one plan": "Выберите хотя бы один тариф",
+    "Default plans created": "Тарифы по умолчанию созданы",
+    "No plans yet": "Тарифов пока нет",
+    "Create the three default plans with one shared release key, confirm the release evidence once, then publish them.": "Создайте три тарифа по умолчанию с общим ключом выпуска, один раз подтвердите доказательства выпуска, затем опубликуйте их.",
+    "Create default plans": "Создать тарифы по умолчанию",
+    "Plans sharing one release key become publishable after one evidence confirmation.": "Тарифы с общим ключом выпуска становятся доступными для публикации после одного подтверждения доказательств.",
+    "Confirm the release evidence before publishing.": "Перед публикацией подтвердите доказательства выпуска.",
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "Для каждой проверки укажите, где хранится запись о приёмке (Reference), и краткий дайджест или версию (Digest). Подтверждение необратимо и открывает все тарифы с тем же ключом выпуска."
   }
 }
