@@ -180,7 +180,7 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			affiliateSelfRoute.GET("", controller.GetAffiliateSelf)
 			affiliateSelfRoute.GET("/plans", controller.GetAffiliateSelfPlans)
-			affiliateSelfRoute.POST("/selection", middleware.UserCriticalRateLimit("affiliate-selection"), controller.SelectAffiliateSelfPlan)
+			affiliateSelfRoute.POST("/applications", middleware.UserCriticalRateLimit("affiliate-application"), controller.ApplyAffiliateSelfPlan)
 			affiliateSelfRoute.GET("/commissions", controller.GetAffiliateSelfCommissions)
 		}
 
@@ -192,8 +192,16 @@ func SetApiRouter(router *gin.Engine) {
 			affiliateAdminRoute.POST("/plans/:id/publish", controller.PublishAffiliateAdminPlan)
 			affiliateAdminRoute.POST("/plans/:id/selection-open", controller.SetAffiliateAdminPlanSelectionOpen)
 			affiliateAdminRoute.POST("/release-gates/:releaseKey/confirm", controller.ConfirmAffiliateAdminRelease)
+			affiliateAdminRoute.GET("/plan-cards", controller.ListAffiliateAdminPlanCards)
+			affiliateAdminRoute.PUT("/plan-cards/:mode", controller.SaveAffiliateAdminPlanCard)
+			affiliateAdminRoute.GET("/applications", controller.ListAffiliateAdminApplications)
+			affiliateAdminRoute.POST("/applications/:id/approve", middleware.CriticalRateLimit(), controller.ApproveAffiliateAdminApplication)
+			affiliateAdminRoute.POST("/applications/:id/reject", middleware.CriticalRateLimit(), controller.RejectAffiliateAdminApplication)
 			affiliateAdminRoute.GET("/partners", controller.ListAffiliateAdminPartners)
 			affiliateAdminRoute.POST("/partners", controller.SaveAffiliateAdminPartner)
+			affiliateAdminRoute.POST("/partners/direct", controller.CreateAffiliateAdminPartnerDirect)
+			affiliateAdminRoute.PATCH("/partners/:id/budget", controller.UpdateAffiliateAdminPartnerBudget)
+			affiliateAdminRoute.POST("/partners/:id/plan", controller.RebindAffiliateAdminPartnerPlan)
 			affiliateAdminRoute.POST("/partners/:id/status", controller.UpdateAffiliateAdminPartnerStatus)
 			affiliateAdminRoute.GET("/commissions", controller.ListAffiliateAdminCommissions)
 			affiliateAdminRoute.POST("/funding/:id/adjust", middleware.CriticalRateLimit(), controller.AdjustAffiliateAdminFunding)

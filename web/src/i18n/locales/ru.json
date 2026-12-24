@@ -8126,6 +8126,22 @@
     "Create default plans": "Создать тарифы по умолчанию",
     "Plans sharing one release key become publishable after one evidence confirmation.": "Тарифы с общим ключом выпуска становятся доступными для публикации после одного подтверждения доказательств.",
     "Confirm the release evidence before publishing.": "Перед публикацией подтвердите доказательства выпуска.",
-    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "Для каждой проверки укажите, где хранится запись о приёмке (Reference), и краткий дайджест или версию (Digest). Подтверждение необратимо и открывает все тарифы с тем же ключом выпуска."
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "Для каждой проверки укажите, где хранится запись о приёмке (Reference), и краткий дайджест или версию (Digest). Подтверждение необратимо и открывает все тарифы с тем же ключом выпуска.",
+    "Activation top-up (CNY)": "Активационное пополнение (CNY)",
+    "Applications": "Заявки",
+    "No pending applications": "Нет заявок на рассмотрении",
+    "Approve": "Одобрить",
+    "Reject": "Отклонить",
+    "No partners yet": "Партнёров пока нет",
+    "Budget": "Бюджет",
+    "Change plan": "Сменить тариф",
+    "Pause": "Приостановить",
+    "Resume": "Возобновить",
+    "Terminate": "Прекратить",
+    "Unable to load partners": "Не удалось загрузить партнёров",
+    "Application pending": "Заявка на рассмотрении",
+    "Application rejected": "Заявка отклонена",
+    "Apply as partner": "Стать партнёром",
+    "Unable to apply": "Не удалось подать заявку"
   }
 }

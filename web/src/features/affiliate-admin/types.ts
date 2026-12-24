@@ -33,6 +33,8 @@ export type AffiliatePlanVersion=Period & {
  id:number; plan_key:string;version:number;revision:number;status:'draft'|'published';mode:Mode
  rules_json?:string;rules?:Rules;release_key:string|null;open_for_selection:boolean;release_ready?:boolean
 }
+export type PlanCard={mode:Mode;plan_key:string;version:number;revision:number;enabled:boolean;rules_json:string;plan_version_id:number}
+export type Application={id:number;user_id:number;username?:string;mode:Mode;status:'pending'|'approved'|'rejected';version:number;budget_fen:number;reason:string;created_at:number}
 export type Draft=Period & {id?:number;expected_revision:number;plan_key:string;version:number;rules:Rules;release_key:string}
 export const statuses=['active','paused','stopped','terminated'] as const
 export type PartnerStatus=typeof statuses[number]

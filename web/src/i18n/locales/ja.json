@@ -8126,6 +8126,22 @@
     "Create default plans": "デフォルトプランを作成",
     "Plans sharing one release key become publishable after one evidence confirmation.": "同じリリースキーを共有するプランは、証跡確認を1回行うと公開可能になります。",
     "Confirm the release evidence before publishing.": "公開する前にリリース証跡を確認してください。",
-    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "各チェックについて、受入記録の保存場所（Reference）と短い要約またはバージョン（Digest）を入力してください。この確認は変更できず、同じリリースキーのすべてのプランを解放します。"
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "各チェックについて、受入記録の保存場所（Reference）と短い要約またはバージョン（Digest）を入力してください。この確認は変更できず、同じリリースキーのすべてのプランを解放します。",
+    "Activation top-up (CNY)": "有効化チャージ (CNY)",
+    "Applications": "申請",
+    "No pending applications": "承認待ちの申請はありません",
+    "Approve": "承認",
+    "Reject": "拒否",
+    "No partners yet": "パートナーはまだいません",
+    "Budget": "予算",
+    "Change plan": "プラン変更",
+    "Pause": "一時停止",
+    "Resume": "再開",
+    "Terminate": "終了",
+    "Unable to load partners": "パートナーを読み込めません",
+    "Application pending": "申請承認待ち",
+    "Application rejected": "申請却下",
+    "Apply as partner": "パートナーを申請",
+    "Unable to apply": "申請できません"
   }
 }

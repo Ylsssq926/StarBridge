@@ -229,28 +229,6 @@ func SaveAffiliateAdminPartner(c *gin.Context) {
 	common.ApiSuccess(c, nil)
 }
 
-func UpdateAffiliateAdminPartnerStatus(c *gin.Context) {
-	userID, err := strconv.Atoi(c.Param("id"))
-	if err != nil || userID <= 0 {
-		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid user ID"))
-		return
-	}
-	var request struct {
-		ExpectedVersion int64  `json:"expected_version"`
-		Status          string `json:"status"`
-		Reason          string `json:"reason"`
-	}
-	if !decodeAffiliateRequest(c, &request) {
-		return
-	}
-	if err := model.ChangeAffiliatePartnerStatus(c.GetInt("id"), userID, request.ExpectedVersion, request.Status, request.Reason); err != nil {
-		writeAffiliateError(c, err)
-		return
-	}
-	recordManageAudit(c, "affiliate.partner.status", map[string]any{"target_user_id": userID, "status": request.Status, "reason": request.Reason})
-	common.ApiSuccess(c, nil)
-}
-
 func AdjustAffiliateAdminFunding(c *gin.Context) {
 	fundingID, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || fundingID <= 0 {
@@ -538,6 +516,214 @@ func ProcessAffiliateAdminCommissions(c *gin.Context) {
 	auditParams["wallet_cache_receipts_synced"] = cacheSynced
 	recordManageAudit(c, "affiliate.process", auditParams)
 	common.ApiSuccess(c, auditParams)
+}
+
+func affiliateModeFromString(value string) (model.AffiliateMode, bool) {
+	switch model.AffiliateMode(value) {
+	case model.AffiliateModeQualityFirstFunding, model.AffiliateModeVolumeFirstFunding, model.AffiliateModeConsumptionWindow:
+		return model.AffiliateMode(value), true
+	default:
+		return "", false
+	}
+}
+
+func ApplyAffiliateSelfPlan(c *gin.Context) {
+	var request struct {
+		Mode string `json:"mode"`
+	}
+	if !decodeAffiliateRequest(c, &request) {
+		return
+	}
+	mode, ok := affiliateModeFromString(request.Mode)
+	if !ok {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid plan"))
+		return
+	}
+	application, err := model.SubmitAffiliateApplication(c.GetInt("id"), mode)
+	if err != nil {
+		writeAffiliateError(c, err)
+		return
+	}
+	common.ApiSuccess(c, application)
+}
+
+func ListAffiliateAdminApplications(c *gin.Context) {
+	offset, limit := affiliatePage(c)
+	if limit == 0 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid pagination"))
+		return
+	}
+	items, total, err := model.ListAffiliateApplications(c.Query("status"), offset, limit)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"items": items, "total": total})
+}
+
+func ApproveAffiliateAdminApplication(c *gin.Context) {
+	applicationID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || applicationID <= 0 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid ID"))
+		return
+	}
+	var request struct {
+		MonthlyBudgetFen int64  `json:"monthly_budget_fen"`
+		Reason           string `json:"reason"`
+		ExpectedVersion  int64  `json:"expected_version"`
+	}
+	if !decodeAffiliateRequest(c, &request) {
+		return
+	}
+	if err := model.ApproveAffiliateApplication(applicationID, c.GetInt("id"), request.MonthlyBudgetFen, request.Reason, request.ExpectedVersion); err != nil {
+		writeAffiliateError(c, err)
+		return
+	}
+	recordManageAudit(c, "affiliate.application.approve", map[string]any{"application_id": applicationID, "monthly_budget_fen": request.MonthlyBudgetFen})
+	common.ApiSuccess(c, nil)
+}
+
+func RejectAffiliateAdminApplication(c *gin.Context) {
+	applicationID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || applicationID <= 0 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid ID"))
+		return
+	}
+	var request struct {
+		Reason          string `json:"reason"`
+		ExpectedVersion int64  `json:"expected_version"`
+	}
+	if !decodeAffiliateRequest(c, &request) {
+		return
+	}
+	if err := model.RejectAffiliateApplication(applicationID, c.GetInt("id"), request.Reason, request.ExpectedVersion); err != nil {
+		writeAffiliateError(c, err)
+		return
+	}
+	recordManageAudit(c, "affiliate.application.reject", map[string]any{"application_id": applicationID, "reason": request.Reason})
+	common.ApiSuccess(c, nil)
+}
+
+func ListAffiliateAdminPlanCards(c *gin.Context) {
+	cards, err := model.ListAffiliatePlanCards(true)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"items": cards})
+}
+
+func SaveAffiliateAdminPlanCard(c *gin.Context) {
+	mode, ok := affiliateModeFromString(c.Param("mode"))
+	if !ok {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid plan"))
+		return
+	}
+	var request struct {
+		Rules            model.AffiliatePlanRules `json:"rules"`
+		ExpectedRevision int64                    `json:"expected_revision"`
+	}
+	if !decodeAffiliateRequest(c, &request) {
+		return
+	}
+	card, err := model.SaveAffiliateCurrentPlan(mode, request.Rules, request.ExpectedRevision, c.GetInt("id"))
+	if err != nil {
+		writeAffiliateError(c, err)
+		return
+	}
+	recordManageAudit(c, "affiliate.plan.save", map[string]any{"mode": mode, "revision": card.Revision})
+	common.ApiSuccess(c, card)
+}
+
+func CreateAffiliateAdminPartnerDirect(c *gin.Context) {
+	var request struct {
+		UserID           int    `json:"user_id"`
+		Mode             string `json:"mode"`
+		MonthlyBudgetFen int64  `json:"monthly_budget_fen"`
+	}
+	if !decodeAffiliateRequest(c, &request) {
+		return
+	}
+	mode, ok := affiliateModeFromString(request.Mode)
+	if !ok || request.UserID <= 0 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+		return
+	}
+	if err := model.CreateAffiliatePartnerDirect(request.UserID, mode, request.MonthlyBudgetFen, c.GetInt("id")); err != nil {
+		writeAffiliateError(c, err)
+		return
+	}
+	recordManageAudit(c, "affiliate.partner.create", map[string]any{"target_user_id": request.UserID, "mode": mode, "monthly_budget_fen": request.MonthlyBudgetFen})
+	common.ApiSuccess(c, nil)
+}
+
+func UpdateAffiliateAdminPartnerBudget(c *gin.Context) {
+	partnerID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || partnerID <= 0 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid ID"))
+		return
+	}
+	var request struct {
+		MonthlyBudgetFen int64 `json:"monthly_budget_fen"`
+		ExpectedVersion  int64 `json:"expected_version"`
+	}
+	if !decodeAffiliateRequest(c, &request) {
+		return
+	}
+	if err := model.UpdateAffiliatePartnerBudget(partnerID, c.GetInt("id"), request.MonthlyBudgetFen, request.ExpectedVersion); err != nil {
+		writeAffiliateError(c, err)
+		return
+	}
+	recordManageAudit(c, "affiliate.partner.budget", map[string]any{"partner_id": partnerID, "monthly_budget_fen": request.MonthlyBudgetFen})
+	common.ApiSuccess(c, nil)
+}
+
+func RebindAffiliateAdminPartnerPlan(c *gin.Context) {
+	partnerID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || partnerID <= 0 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid ID"))
+		return
+	}
+	var request struct {
+		Mode            string `json:"mode"`
+		ExpectedVersion int64  `json:"expected_version"`
+	}
+	if !decodeAffiliateRequest(c, &request) {
+		return
+	}
+	mode, ok := affiliateModeFromString(request.Mode)
+	if !ok {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid plan"))
+		return
+	}
+	if err := model.RebindAffiliatePartnerPlan(partnerID, mode, c.GetInt("id"), request.ExpectedVersion); err != nil {
+		writeAffiliateError(c, err)
+		return
+	}
+	recordManageAudit(c, "affiliate.partner.plan", map[string]any{"partner_id": partnerID, "mode": mode})
+	common.ApiSuccess(c, nil)
+}
+
+func UpdateAffiliateAdminPartnerStatus(c *gin.Context) {
+	partnerID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || partnerID <= 0 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid ID"))
+		return
+	}
+	var request struct {
+		ExpectedVersion int64  `json:"expected_version"`
+		Status          string `json:"status"`
+		Reason          string `json:"reason"`
+	}
+	if !decodeAffiliateRequest(c, &request) {
+		return
+	}
+	if err := model.ChangeAffiliatePartnerStatusByID(partnerID, c.GetInt("id"), request.ExpectedVersion, request.Status, request.Reason); err != nil {
+		writeAffiliateError(c, err)
+		return
+	}
+	recordManageAudit(c, "affiliate.partner.status", map[string]any{"partner_id": partnerID, "status": request.Status, "reason": request.Reason})
+	common.ApiSuccess(c, nil)
 }
 
 func writeAffiliateError(c *gin.Context, err error) {

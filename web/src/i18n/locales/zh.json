@@ -8126,6 +8126,22 @@
     "Create default plans": "创建三套默认方案",
     "Plans sharing one release key become publishable after one evidence confirmation.": "共用同一个 Release key 的方案，完成一次验收确认后即可分别发布。",
     "Confirm the release evidence before publishing.": "发布前需要先确认发布验收证据。",
-    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "每项检查填写验收记录位置（Reference）和简短摘要或版本（Digest）。确认后不可修改，并解锁同一 Release key 下的所有方案。"
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "每项检查填写验收记录位置（Reference）和简短摘要或版本（Digest）。确认后不可修改，并解锁同一 Release key 下的所有方案。",
+    "Activation top-up (CNY)": "激活充值 (元)",
+    "Applications": "申请",
+    "No pending applications": "暂无待审核申请",
+    "Approve": "通过",
+    "Reject": "拒绝",
+    "No partners yet": "暂无合伙人",
+    "Budget": "预算",
+    "Change plan": "更换方案",
+    "Pause": "暂停",
+    "Resume": "恢复",
+    "Terminate": "终止",
+    "Unable to load partners": "无法加载合伙人",
+    "Application pending": "申请待审核",
+    "Application rejected": "申请被拒绝",
+    "Apply as partner": "申请成为合伙人",
+    "Unable to apply": "申请失败"
   }
 }

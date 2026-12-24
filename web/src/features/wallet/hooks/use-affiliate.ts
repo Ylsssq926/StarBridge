@@ -29,14 +29,13 @@ import { getServerMessage, requireServerSuccess } from '@/lib/server-error-messa
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
+  applyAffiliatePlan,
   getAffiliateCode,
   getAffiliatePlans,
   getAffiliateSummary,
-  selectAffiliatePlan,
   transferAffiliateQuota,
 } from '../api'
 import { generateAffiliateLink } from '../lib'
-import type { AffiliateSelectionRequest, AffiliateSummary } from '../types'
 
 export function useAffiliate() {
   const { t } = useTranslation()
@@ -104,22 +103,22 @@ export function useAffiliate() {
   }
 }
 
-export function useAffiliateSelection(summary: AffiliateSummary) {
+export function useAffiliateApplication(enabled: boolean) {
   const client = useQueryClient()
   const userId = useAuthStore((state) => state.auth.user?.id)
   const plans = useQuery({
     queryKey: ['affiliate', 'self', userId, 'plans'],
     queryFn: async () => requireServerSuccess(await getAffiliatePlans()).data?.items ?? [],
-    enabled: Boolean(summary.partner),
+    enabled,
     meta: { errorToast: false },
   })
-  const selection = useMutation({
-    mutationFn: async (input: AffiliateSelectionRequest) => requireServerSuccess(await selectAffiliatePlan(input)),
+  const apply = useMutation({
+    mutationFn: async (mode: string) => requireServerSuccess(await applyAffiliatePlan(mode)),
     retry: false,
     meta: { errorToast: false },
     onSettled: async () => {
       await client.invalidateQueries({ queryKey: ['affiliate', 'self'] })
     },
   })
-  return { plans, selection }
+  return { plans, apply }
 }

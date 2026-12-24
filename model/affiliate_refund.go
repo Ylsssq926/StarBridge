@@ -182,11 +182,12 @@ func AdjustAffiliateFunding(command AffiliateRefundCommand) error {
 					receipt.RecoveredQuota, receipt.ReceivableQuota = recovered, outstanding
 					deltaFen := head.TargetRewardFen - receipt.NewTarget
 					budget := set.Budgets[head.BudgetMonth]
-					if budget.ID == 0 || budget.UsedFen < deltaFen {
+					if budget.ID == 0 {
 						return ErrAffiliateWalletInvariant
 					}
+					newUsed := max(int64(0), budget.UsedFen-deltaFen)
 					result := tx.Model(&AffiliateMonthlyBudget{}).Where("id = ? AND version = ? AND used_fen = ?", budget.ID, budget.Version, budget.UsedFen).
-						Updates(map[string]any{"used_fen": budget.UsedFen - deltaFen, "version": budget.Version + 1})
+						Updates(map[string]any{"used_fen": newUsed, "version": budget.Version + 1})
 					if result.Error != nil {
 						return result.Error
 					}

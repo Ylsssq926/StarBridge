@@ -174,5 +174,7 @@ func migrateAffiliateCoreModels(db *gorm.DB) error {
 		&AffiliateCommission{},
 		&AffiliateLedgerEntry{},
 		&AffiliatePlanSelection{},
+		&AffiliatePlanConfig{},
+		&AffiliateApplication{},
 	)
 }

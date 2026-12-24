@@ -231,10 +231,19 @@ export interface AffiliatePartnerSummary {
   ends_at: number | null
 }
 
+export interface AffiliateApplicationSummary {
+  id: number
+  mode: AffiliatePlan['mode']
+  status: 'pending' | 'approved' | 'rejected'
+  reason: string
+  created_at: number
+}
+
 export interface AffiliateSummary {
   partner: AffiliatePartnerSummary | null
+  application?: AffiliateApplicationSummary | null
   selection_version: number
-  plan: { id: number; plan_key: string; version: number } | null
+  plan: { id: number; plan_key: string; version: number; mode?: AffiliatePlan['mode'] } | null
   invites: number
   pending_fen: number
   current_plan_version_id?: number | null
@@ -242,6 +251,16 @@ export interface AffiliateSummary {
   net_reward_fen: number
   receivable_quota: number
   blocked_reason: string
+}
+
+export interface AffiliatePlanCard {
+  mode: AffiliatePlan['mode']
+  plan_key: string
+  version: number
+  revision: number
+  enabled: boolean
+  rules_json: string
+  plan_version_id: number
 }
 
 export interface AffiliatePlan {

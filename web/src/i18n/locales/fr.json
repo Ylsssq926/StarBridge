@@ -8126,6 +8126,22 @@
     "Create default plans": "Créer les offres par défaut",
     "Plans sharing one release key become publishable after one evidence confirmation.": "Les offres partageant une même clé de version deviennent publiables après une confirmation des preuves.",
     "Confirm the release evidence before publishing.": "Confirmez les preuves de validation avant de publier.",
-    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "Pour chaque contrôle, indiquez où se trouve le rapport d'acceptation (Reference) et un court résumé ou une version (Digest). Cette confirmation est définitive et débloque toutes les offres ayant la même clé de version."
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "Pour chaque contrôle, indiquez où se trouve le rapport d'acceptation (Reference) et un court résumé ou une version (Digest). Cette confirmation est définitive et débloque toutes les offres ayant la même clé de version.",
+    "Activation top-up (CNY)": "Recharge d’activation (CNY)",
+    "Applications": "Demandes",
+    "No pending applications": "Aucune demande en attente",
+    "Approve": "Approuver",
+    "Reject": "Refuser",
+    "No partners yet": "Aucun partenaire pour le moment",
+    "Budget": "Budget",
+    "Change plan": "Changer de plan",
+    "Pause": "Suspendre",
+    "Resume": "Reprendre",
+    "Terminate": "Résilier",
+    "Unable to load partners": "Impossible de charger les partenaires",
+    "Application pending": "Demande en attente",
+    "Application rejected": "Demande refusée",
+    "Apply as partner": "Devenir partenaire",
+    "Unable to apply": "Impossible d’envoyer la demande"
   }
 }

@@ -78,9 +78,6 @@ func TransferAffiliateRewards(command AffiliateTransferCommand) error {
 			if err := lockForUpdate(tx).First(&partner, partner.ID).Error; err != nil {
 				return err
 			}
-			if partner.Status == "paused" {
-				return ErrAffiliateReleaseBlocked
-			}
 		}
 		partnerID := int64(0)
 		if partnerFound {
@@ -113,14 +110,10 @@ func TransferAffiliateRewards(command AffiliateTransferCommand) error {
 				}
 			}
 			for _, attributionHint := range attributionHints {
-				set, err := lockAffiliateAccountingSet(tx, AffiliateAccountingLockCommand{
+				if _, err := lockAffiliateAccountingSet(tx, AffiliateAccountingLockCommand{
 					AttributionID: attributionHint.ID, BudgetMonths: months, FundingEventIDs: fundingIDs,
-				})
-				if err != nil {
+				}); err != nil {
 					return err
-				}
-				if set.Partner.Status == "paused" {
-					return ErrAffiliateReleaseBlocked
 				}
 			}
 			var receivables int64

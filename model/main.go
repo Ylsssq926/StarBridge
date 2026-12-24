@@ -384,6 +384,9 @@ func migrateDB() error {
 	if err := migrateAffiliateCoreModels(DB); err != nil {
 		return err
 	}
+	if err := EnsureAffiliatePlanConfigs(); err != nil {
+		return err
+	}
 	if err := migrateAffiliateFundingModels(DB); err != nil {
 		return err
 	}

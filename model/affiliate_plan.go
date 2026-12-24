@@ -375,29 +375,23 @@ func BindAffiliateAttributionTx(tx *gorm.DB, user *User, inviterID int) error {
 	if now <= 0 {
 		return ErrAffiliateInvalid
 	}
-	if partner.Status != "active" || partner.TerminatedAt != nil || partner.StartsAt > now ||
-		partner.EndsAt != nil && *partner.EndsAt <= now || partner.CurrentPlanVersionID == nil {
+	if partner.Status != "active" || partner.CurrentPlanVersionID == nil {
 		return nil
 	}
 	if common.QuotaForNewUser != 0 || common.QuotaForInviter != 0 || common.QuotaForInvitee != 0 {
 		return ErrAffiliateInvalid
 	}
-	var allowed []int64
-	if err := common.UnmarshalJsonStr(partner.AllowedPlanVersionIDs, &allowed); err != nil {
-		return err
-	}
-	if !slices.Contains(allowed, *partner.CurrentPlanVersionID) {
-		return nil
-	}
-	if err := affiliateSelectablePlan(tx, *partner.CurrentPlanVersionID, now); err != nil {
-		if errors.Is(err, ErrAffiliatePlanUnavailable) || errors.Is(err, ErrAffiliateReleaseNotReady) {
-			return nil
-		}
-		return err
-	}
 	var plan AffiliatePlanVersion
 	if err := tx.First(&plan, *partner.CurrentPlanVersionID).Error; err != nil {
 		return err
+	}
+	if plan.ReleaseKey != nil {
+		if err := affiliateReleaseReady(tx, plan.ReleaseKey); err != nil {
+			if errors.Is(err, ErrAffiliateReleaseNotReady) {
+				return nil
+			}
+			return err
+		}
 	}
 	var rules AffiliatePlanRules
 	if err := common.UnmarshalJsonStr(plan.RulesJSON, &rules); err != nil {
@@ -417,14 +411,9 @@ func BindAffiliateAttributionTx(tx *gorm.DB, user *User, inviterID int) error {
 	if window > 0 {
 		deadline = now + window
 	}
-	for _, end := range []*int64{plan.EndsAt, partner.EndsAt} {
-		if end != nil && (deadline == 0 || *end < deadline) {
-			deadline = *end
-		}
-	}
 	attribution := AffiliateAttribution{
 		InviteeID: user.Id, InviterID: inviterID, PartnerID: partner.ID, PlanVersionID: plan.ID,
-		PartnerStartsAt: partner.StartsAt, PartnerEndsAt: partner.EndsAt, BoundAt: now, DeadlineAt: deadline,
+		BoundAt: now, DeadlineAt: deadline,
 	}
 	if err := tx.Create(&attribution).Error; err != nil {
 		return err

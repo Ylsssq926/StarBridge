@@ -84,7 +84,7 @@ func lockAffiliateAccountingSet(tx *gorm.DB, command AffiliateAccountingLockComm
 		if err := lockForUpdate(tx).Where("partner_id = ? AND budget_month = ?", set.Partner.ID, month).First(&budget).Error; err != nil {
 			return nil, err
 		}
-		if budget.BudgetFen < 0 || budget.UsedFen < 0 || budget.UsedFen > budget.BudgetFen {
+		if budget.BudgetFen < 0 || budget.UsedFen < 0 {
 			return nil, ErrAffiliateInvalid
 		}
 		set.Budgets[month] = budget
@@ -176,8 +176,10 @@ func claimAffiliateCommissionContext(ctx context.Context, eventID int64, now int
 		if plan.Status != "published" {
 			return ErrAffiliatePlanUnavailable
 		}
-		if err := affiliateReleaseReady(tx, plan.ReleaseKey); err != nil {
-			return err
+		if plan.ReleaseKey != nil {
+			if err := affiliateReleaseReady(tx, plan.ReleaseKey); err != nil {
+				return err
+			}
 		}
 		var rules AffiliatePlanRules
 		if common.UnmarshalJsonStr(plan.RulesJSON, &rules) != nil || rules.Validate() != nil || rules.Mode != plan.Mode {
@@ -202,7 +204,7 @@ func claimAffiliateCommissionContext(ctx context.Context, eventID int64, now int
 			if event.ReadyOrdinal == nil || event.EvidenceCompletedAt == nil || event.EvidenceStatus != AffiliateFundingConfirmed || event.Currency != "CNY" {
 				continue
 			}
-			if event.OccurredAt < set.Attribution.BoundAt || event.OccurredAt < set.Attribution.PartnerStartsAt || event.OccurredAt < plan.StartsAt || event.OccurredAt >= set.Attribution.DeadlineAt || (set.Attribution.PartnerEndsAt != nil && event.OccurredAt >= *set.Attribution.PartnerEndsAt) || (plan.EndsAt != nil && event.OccurredAt >= *plan.EndsAt) || (set.Partner.TerminatedAt != nil && event.OccurredAt >= *set.Partner.TerminatedAt) {
+			if event.OccurredAt < set.Attribution.BoundAt || event.OccurredAt >= set.Attribution.DeadlineAt {
 				if err := recordAffiliateFundingDecisionTx(tx, event, "outside_window", now); err != nil {
 					return err
 				}
@@ -244,7 +246,7 @@ func claimAffiliateCommissionContext(ctx context.Context, eventID int64, now int
 			if !ok {
 				return ErrAffiliateConflict
 			}
-			reward := min(quote.RewardFen, budget.BudgetFen-budget.UsedFen)
+			reward := min(quote.RewardFen, max(int64(0), budget.BudgetFen-budget.UsedFen))
 			quota, err := AffiliateRewardQuota(reward, AffiliateQuotaSnapshot{Price: event.PriceSnapshot, QuotaPerUnit: event.QuotaPerUnitSnapshot})
 			if err != nil {
 				return err
@@ -256,7 +258,7 @@ func claimAffiliateCommissionContext(ctx context.Context, eventID int64, now int
 					return ErrAffiliateInvalid
 				}
 				ends := event.OccurredAt + rules.Consumption.WindowSeconds
-				for _, bound := range []*int64{set.Attribution.PartnerEndsAt, plan.EndsAt, set.Partner.TerminatedAt} {
+				for _, bound := range []*int64{set.Attribution.PartnerEndsAt, plan.EndsAt} {
 					if bound != nil {
 						ends = min(ends, *bound)
 					}
@@ -331,7 +333,7 @@ func releaseAffiliateCommissionContext(ctx context.Context, commissionID int64, 
 		if head.Status == "released" {
 			return nil
 		}
-		if !operation_setting.IsPaymentComplianceConfirmed() || set.Partner.Status == "paused" || (set.Partner.Status != "active" && set.Partner.Status != "stopped" && set.Partner.Status != "terminated") || set.RewardUser.Status != common.UserStatusEnabled || head.Status != "pending" {
+		if !operation_setting.IsPaymentComplianceConfirmed() || set.RewardUser.Status != common.UserStatusEnabled || head.Status != "pending" {
 			return ErrAffiliateReleaseBlocked
 		}
 		// A receivable status on any commission blocks unrelated new releases.
