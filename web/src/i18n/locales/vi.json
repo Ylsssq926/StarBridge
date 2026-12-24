@@ -8126,6 +8126,22 @@
     "Create default plans": "Tạo ba gói mặc định",
     "Plans sharing one release key become publishable after one evidence confirmation.": "Các gói dùng chung khóa phát hành sẽ có thể phát hành sau một lần xác nhận bằng chứng.",
     "Confirm the release evidence before publishing.": "Xác nhận bằng chứng phát hành trước khi phát hành.",
-    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "Với mỗi kiểm tra, nhập nơi lưu hồ sơ nghiệm thu (Reference) và tóm tắt hoặc phiên bản ngắn (Digest). Xác nhận này là vĩnh viễn và mở khóa mọi gói có cùng khóa phát hành."
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "Với mỗi kiểm tra, nhập nơi lưu hồ sơ nghiệm thu (Reference) và tóm tắt hoặc phiên bản ngắn (Digest). Xác nhận này là vĩnh viễn và mở khóa mọi gói có cùng khóa phát hành.",
+    "Activation top-up (CNY)": "Nạp kích hoạt (CNY)",
+    "Applications": "Đơn đăng ký",
+    "No pending applications": "Không có đơn chờ duyệt",
+    "Approve": "Duyệt",
+    "Reject": "Từ chối",
+    "No partners yet": "Chưa có đối tác",
+    "Budget": "Ngân sách",
+    "Change plan": "Đổi gói",
+    "Pause": "Tạm dừng",
+    "Resume": "Tiếp tục",
+    "Terminate": "Chấm dứt",
+    "Unable to load partners": "Không thể tải đối tác",
+    "Application pending": "Đơn đang chờ duyệt",
+    "Application rejected": "Đơn bị từ chối",
+    "Apply as partner": "Đăng ký làm đối tác",
+    "Unable to apply": "Không thể gửi đơn"
   }
 }

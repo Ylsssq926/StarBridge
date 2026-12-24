@@ -2,7 +2,6 @@ package model
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -61,21 +60,31 @@ type AffiliateSelfPartner struct {
 }
 
 type AffiliateSelfPlan struct {
-	ID      int64  `json:"id"`
-	PlanKey string `json:"plan_key"`
-	Version int64  `json:"version"`
+	ID      int64         `json:"id"`
+	PlanKey string        `json:"plan_key"`
+	Version int64         `json:"version"`
+	Mode    AffiliateMode `json:"mode"`
+}
+
+type AffiliateSelfApplication struct {
+	ID        int64         `json:"id"`
+	Mode      AffiliateMode `json:"mode"`
+	Status    string        `json:"status"`
+	Reason    string        `json:"reason"`
+	CreatedAt int64         `json:"created_at"`
 }
 
 type AffiliateSelfSummary struct {
-	Partner          *AffiliateSelfPartner `json:"partner"`
-	Plan             *AffiliateSelfPlan    `json:"plan"`
-	SelectionVersion int64                 `json:"selection_version"`
-	Invites          int64                 `json:"invites"`
-	PendingFen       int64                 `json:"pending_fen"`
-	AvailableQuota   int                   `json:"available_quota"`
-	NetRewardFen     int64                 `json:"net_reward_fen"`
-	ReceivableQuota  int64                 `json:"receivable_quota"`
-	BlockedReason    string                `json:"blocked_reason"`
+	Partner          *AffiliateSelfPartner     `json:"partner"`
+	Plan             *AffiliateSelfPlan        `json:"plan"`
+	Application      *AffiliateSelfApplication `json:"application"`
+	SelectionVersion int64                     `json:"selection_version"`
+	Invites          int64                     `json:"invites"`
+	PendingFen       int64                     `json:"pending_fen"`
+	AvailableQuota   int                       `json:"available_quota"`
+	NetRewardFen     int64                     `json:"net_reward_fen"`
+	ReceivableQuota  int64                     `json:"receivable_quota"`
+	BlockedReason    string                    `json:"blocked_reason"`
 }
 
 func ListAffiliatePlans() ([]AffiliatePlanVersion, error) {
@@ -219,6 +228,12 @@ func GetAffiliateSelfSummary(userID int) (AffiliateSelfSummary, error) {
 	var partner AffiliatePartner
 	if err := DB.Where("user_id = ?", userID).First(&partner).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
+			var application AffiliateApplication
+			if err := DB.Where("user_id = ?", userID).Order("id desc").First(&application).Error; err == nil {
+				result.Application = &AffiliateSelfApplication{ID: application.ID, Mode: application.Mode, Status: application.Status, Reason: application.Reason, CreatedAt: application.CreatedAt}
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return result, err
+			}
 			return result, nil
 		}
 		return result, err
@@ -241,7 +256,7 @@ func GetAffiliateSelfSummary(userID int) (AffiliateSelfSummary, error) {
 		if err := DB.First(&plan, *partner.CurrentPlanVersionID).Error; err != nil {
 			return result, err
 		}
-		result.Plan = &AffiliateSelfPlan{ID: plan.ID, PlanKey: plan.PlanKey, Version: plan.Version}
+		result.Plan = &AffiliateSelfPlan{ID: plan.ID, PlanKey: plan.PlanKey, Version: plan.Version, Mode: plan.Mode}
 	}
 	var receivables int64
 	if err := DB.Model(&AffiliateReceivable{}).
@@ -250,9 +265,7 @@ func GetAffiliateSelfSummary(userID int) (AffiliateSelfSummary, error) {
 		return result, err
 	}
 	result.ReceivableQuota = receivables
-	if partner.Status == "paused" {
-		result.BlockedReason = "paused"
-	} else if result.ReceivableQuota > 0 {
+	if result.ReceivableQuota > 0 {
 		result.BlockedReason = "Reward transfers are paused while a receivable is unresolved."
 	} else if !operationComplianceConfirmed() {
 		result.BlockedReason = "Referral reward transfer is disabled until the administrator confirms compliance terms."
@@ -260,45 +273,11 @@ func GetAffiliateSelfSummary(userID int) (AffiliateSelfSummary, error) {
 	return result, nil
 }
 
-func ListAffiliateSelfPlans(userID int, now int64) ([]AffiliatePlanVersion, error) {
-	var partner AffiliatePartner
-	if err := DB.Where("user_id = ?", userID).First(&partner).Error; err != nil {
-		return nil, err
-	}
-	var allowed []int64
-	if err := common.UnmarshalJsonStr(partner.AllowedPlanVersionIDs, &allowed); err != nil {
+func ListAffiliateSelfPlans(userID int, now int64) ([]AffiliatePlanCard, error) {
+	if userID <= 0 {
 		return nil, ErrAffiliateInvalid
 	}
-	if len(allowed) == 0 {
-		return []AffiliatePlanVersion{}, nil
-	}
-	var plans []AffiliatePlanVersion
-	if err := DB.Where("id IN ? AND status = ? AND open_for_selection = ? AND starts_at <= ? AND (ends_at IS NULL OR ends_at > ?)", allowed, "published", true, now, now).Order("mode, plan_key, version desc").Find(&plans).Error; err != nil {
-		return nil, err
-	}
-	result := make([]AffiliatePlanVersion, 0, len(plans))
-	for _, plan := range plans {
-		if affiliateReleaseReady(DB, plan.ReleaseKey) == nil {
-			plan.ReleaseReady = true
-			result = append(result, plan)
-		}
-	}
-	slices.SortFunc(result, func(a, b AffiliatePlanVersion) int {
-		if a.Mode < b.Mode {
-			return -1
-		}
-		if a.Mode > b.Mode {
-			return 1
-		}
-		if a.Version > b.Version {
-			return -1
-		}
-		if a.Version < b.Version {
-			return 1
-		}
-		return 0
-	})
-	return result, nil
+	return ListAffiliatePlanCards(false)
 }
 
 func operationComplianceConfirmed() bool {

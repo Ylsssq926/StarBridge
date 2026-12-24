@@ -41,7 +41,7 @@ import type {
   WaffoPancakePaymentResponse,
   AffiliateSummaryResponse,
   AffiliateListResponse,
-  AffiliatePlan,
+  AffiliatePlanCard,
   AffiliateCommissionRecord,
   AffiliateSelectionRequest,
 } from './types'
@@ -209,8 +209,13 @@ export async function getAffiliateSummary():Promise<AffiliateSummaryResponse>{
  return res.data
 }
 
-export async function getAffiliatePlans():Promise<AffiliateListResponse<AffiliatePlan>>{
+export async function getAffiliatePlans():Promise<AffiliateListResponse<AffiliatePlanCard>>{
  const res=await api.get('/api/affiliate/self/plans')
+ return res.data
+}
+
+export async function applyAffiliatePlan(mode:string):Promise<AffiliateTransferResponse>{
+ const res=await api.post('/api/affiliate/self/applications',{mode})
  return res.data
 }
 

@@ -140,7 +140,7 @@ func releasePendingAffiliateConsumptionContext(ctx context.Context, limit int) (
 			if set.Commission == nil {
 				return ErrAffiliateWalletInvariant
 			}
-			if !operation_setting.IsPaymentComplianceConfirmed() || set.Partner.Status == "paused" || set.RewardUser.Status != common.UserStatusEnabled {
+			if !operation_setting.IsPaymentComplianceConfirmed() || set.RewardUser.Status != common.UserStatusEnabled {
 				return ErrAffiliateReleaseBlocked
 			}
 			var receivables int64
@@ -364,8 +364,7 @@ func processAffiliateConsumptionAllocation(ctx context.Context, allocationID int
 		attribution := set.Attribution
 		if attribution.ClosedReason != "" || attribution.ConsumeStartsAt == nil || attribution.ConsumeEndsAt == nil ||
 			row.FinalizedAt < *attribution.ConsumeStartsAt || row.FinalizedAt >= *attribution.ConsumeEndsAt ||
-			funding.OccurredAt < *attribution.ConsumeStartsAt || funding.OccurredAt >= *attribution.ConsumeEndsAt ||
-			set.Partner.TerminatedAt != nil && (row.FinalizedAt >= *set.Partner.TerminatedAt || funding.OccurredAt >= *set.Partner.TerminatedAt) {
+			funding.OccurredAt < *attribution.ConsumeStartsAt || funding.OccurredAt >= *attribution.ConsumeEndsAt {
 			row.BlockedReason = "outside_window"
 			changed = true
 			return tx.Save(&row).Error
@@ -398,7 +397,7 @@ func processAffiliateConsumptionAllocation(ctx context.Context, allocationID int
 		}
 		increment := max(int64(0), target-source.ProcessedRewardFen)
 		budget := set.Budgets[month]
-		issued := min(increment, max(int64(0), head.PositiveCapFen-head.ApprovedRewardFen), budget.BudgetFen-budget.UsedFen)
+		issued := min(increment, max(int64(0), head.PositiveCapFen-head.ApprovedRewardFen), max(int64(0), budget.BudgetFen-budget.UsedFen))
 		snapshot := AffiliateQuotaSnapshot{Price: funding.PriceSnapshot, QuotaPerUnit: funding.QuotaPerUnitSnapshot}
 		previousQuota, err := AffiliateRewardQuota(source.ApprovedRewardFen, snapshot)
 		if err != nil {

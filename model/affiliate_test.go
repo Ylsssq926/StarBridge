@@ -505,12 +505,6 @@ func TestAffiliatePlanAssignmentAndSnapshot(t *testing.T) {
 		require.NoError(t, PublishAffiliatePlan(plan.ID, plan.Revision, root))
 	}
 	require.NoError(t, AssignAffiliatePartner(command))
-	selfPlans, err := ListAffiliateSelfPlans(user, time.Now().Unix())
-	require.NoError(t, err)
-	require.Len(t, selfPlans, 2)
-	for _, selfPlan := range selfPlans {
-		assert.True(t, selfPlan.ReleaseReady)
-	}
 	selection := AffiliatePlanSelectionCommand{ActorID: user, PlanVersionID: plans[0].ID}
 	require.NoError(t, SelectAffiliatePlan(selection))
 	require.ErrorIs(t, SelectAffiliatePlan(selection), ErrAffiliateConflict)
@@ -651,7 +645,7 @@ func TestAffiliateRefundReceivableDoesNotDebitWallet(t *testing.T) {
 	resolve.BusinessKey, resolve.ExpectedVersion, resolve.Resolution, resolve.Quota = "waiver-rest", receivable.Version+1, "waived", 6000000
 	require.NoError(t, db.Model(&partner).Update("status", "paused").Error)
 	require.NoError(t, ResolveAffiliateReceivable(resolve))
-	require.ErrorIs(t, ReleaseAffiliateCommission(otherID, now+13), ErrAffiliateReleaseBlocked)
+	require.NoError(t, ReleaseAffiliateCommission(otherID, now+13))
 	require.NoError(t, db.Model(&partner).Update("status", "active").Error)
 	require.NoError(t, ReleaseAffiliateCommission(otherID, now+13))
 	require.NoError(t, db.First(&saved, owner.Id).Error)
@@ -756,4 +750,46 @@ func TestAffiliatePlanRulesRejectsMixedModes(t *testing.T) {
 		Volume:  &AffiliateVolumeRules{MinimumFen: 2000, RateBPS: 1500, PerInviteeCapFen: 1000},
 	}
 	require.Error(t, plan.Validate())
+}
+
+func TestAffiliateSimplifiedApplicationAndImmediateBudget(t *testing.T) {
+	db, root, user := affiliatePlanFixture(t)
+	require.NoError(t, EnsureAffiliatePlanConfigs())
+	cards, err := ListAffiliatePlanCards(true)
+	require.NoError(t, err)
+	require.Len(t, cards, 3)
+	for _, card := range cards {
+		assert.True(t, card.Enabled)
+	}
+	card := cards[0]
+	var rules AffiliatePlanRules
+	require.NoError(t, common.UnmarshalJsonStr(card.RulesJSON, &rules))
+	if rules.Mode == AffiliateModeQualityFirstFunding {
+		rules.Quality.BaseRateBPS = 900
+	}
+	updated, err := SaveAffiliateCurrentPlan(rules.Mode, rules, card.Revision, root)
+	require.NoError(t, err)
+	assert.Equal(t, card.Revision+1, updated.Revision)
+	application, err := SubmitAffiliateApplication(user, rules.Mode)
+	require.NoError(t, err)
+	again, err := SubmitAffiliateApplication(user, rules.Mode)
+	require.NoError(t, err)
+	assert.Equal(t, application.ID, again.ID)
+	require.NoError(t, ApproveAffiliateApplication(application.ID, root, 1000, "approved", application.Version))
+	var partner AffiliatePartner
+	require.NoError(t, db.Where("user_id = ?", user).First(&partner).Error)
+	assert.Equal(t, "active", partner.Status)
+	assert.Equal(t, int64(1000), partner.MonthlyBudgetFen)
+	require.NotNil(t, partner.CurrentPlanVersionID)
+	month := AffiliateBudgetMonth(common.GetTimestamp())
+	var budget AffiliateMonthlyBudget
+	require.NoError(t, db.Where("partner_id = ? AND budget_month = ?", partner.ID, month).First(&budget).Error)
+	assert.Equal(t, int64(1000), budget.BudgetFen)
+	require.NoError(t, UpdateAffiliatePartnerBudget(partner.ID, root, 2000, partner.Version))
+	require.NoError(t, db.First(&partner, partner.ID).Error)
+	assert.Equal(t, int64(2000), partner.MonthlyBudgetFen)
+	require.NoError(t, db.Where("partner_id = ? AND budget_month = ?", partner.ID, month).First(&budget).Error)
+	assert.Equal(t, int64(2000), budget.BudgetFen)
+	_, err = SubmitAffiliateApplication(user, rules.Mode)
+	require.ErrorIs(t, err, ErrAffiliatePartnerInactive)
 }

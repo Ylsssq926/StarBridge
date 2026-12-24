@@ -8126,6 +8126,22 @@
     "Create default plans": "建立三套預設方案",
     "Plans sharing one release key become publishable after one evidence confirmation.": "共用同一個 Release key 的方案，完成一次驗收確認後即可分別發布。",
     "Confirm the release evidence before publishing.": "發布前需要先確認發布驗收證據。",
-    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "每項檢查填寫驗收記錄位置（Reference）和簡短摘要或版本（Digest）。確認後不可修改，並解鎖同一 Release key 下的所有方案。"
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "每項檢查填寫驗收記錄位置（Reference）和簡短摘要或版本（Digest）。確認後不可修改，並解鎖同一 Release key 下的所有方案。",
+    "Activation top-up (CNY)": "啟用儲值 (元)",
+    "Applications": "申請",
+    "No pending applications": "暫無待審核申請",
+    "Approve": "通過",
+    "Reject": "拒絕",
+    "No partners yet": "暫無合夥人",
+    "Budget": "預算",
+    "Change plan": "更換方案",
+    "Pause": "暫停",
+    "Resume": "恢復",
+    "Terminate": "終止",
+    "Unable to load partners": "無法載入合夥人",
+    "Application pending": "申請待審核",
+    "Application rejected": "申請被拒絕",
+    "Apply as partner": "申請成為合夥人",
+    "Unable to apply": "申請失敗"
   }
 }

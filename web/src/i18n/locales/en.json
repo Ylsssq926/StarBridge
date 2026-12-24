@@ -8126,6 +8126,22 @@
     "Create default plans": "Create default plans",
     "Plans sharing one release key become publishable after one evidence confirmation.": "Plans sharing one release key become publishable after one evidence confirmation.",
     "Confirm the release evidence before publishing.": "Confirm the release evidence before publishing.",
-    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key."
+    "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.": "For each check, enter where the acceptance record is stored (Reference) and a short digest or version (Digest). This confirmation is permanent and unlocks every plan with the same release key.",
+    "Activation top-up (CNY)": "Activation top-up (CNY)",
+    "Applications": "Applications",
+    "No pending applications": "No pending applications",
+    "Approve": "Approve",
+    "Reject": "Reject",
+    "No partners yet": "No partners yet",
+    "Budget": "Budget",
+    "Change plan": "Change plan",
+    "Pause": "Pause",
+    "Resume": "Resume",
+    "Terminate": "Terminate",
+    "Unable to load partners": "Unable to load partners",
+    "Application pending": "Application pending",
+    "Application rejected": "Application rejected",
+    "Apply as partner": "Apply as partner",
+    "Unable to apply": "Unable to apply"
   }
 }
