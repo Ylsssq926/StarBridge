@@ -88,10 +88,11 @@ export function AffiliateRewardsCard(props: AffiliateRewardsCardProps) {
         ) : null}
 
         {partner ? <p className='text-sm text-muted-foreground'>{t('Current plan')}: {summary?.plan?.mode ? modeName(summary.plan.mode, t) : '—'}</p> : null}
+        {partner && partner.status !== 'active' ? <p role='alert' className='text-sm text-destructive'>{t('Status')}: {t(partner.status === 'paused' || partner.status === 'stopped' ? 'Paused' : 'Terminated')}</p> : null}
         {!partner && application?.status === 'pending' ? <p className='text-sm text-muted-foreground'>{t('Application pending')}: {modeName(application.mode, t)}</p> : null}
         {!partner && application?.status === 'rejected' ? <p role='alert' className='text-sm text-destructive'>{t('Application rejected')}: {application.reason}</p> : null}
 
-        {!partner && (!application || application.status === 'rejected') ? (
+        {summary && !partner && (!application || application.status === 'rejected') ? (
           <div className='grid gap-2 rounded-lg border p-3'>
             <p className='text-sm font-medium'>{t('Apply as partner')}</p>
             <div className='flex flex-wrap items-center gap-2'>
@@ -104,10 +105,12 @@ export function AffiliateRewardsCard(props: AffiliateRewardsCardProps) {
           </div>
         ) : null}
 
-        <div className='flex min-w-0 items-center gap-2'>
-          <Input aria-label={t('Referral link')} value={props.affiliateLink} readOnly className='h-9 min-w-0 flex-1 bg-background/70 font-mono text-xs' />
-          <CopyButton value={props.affiliateLink} variant='outline' className='size-9 bg-background' iconClassName='size-4' tooltip={t('Copy referral link')} aria-label={t('Copy referral link')} />
-        </div>
+        {partner ? (
+          <div className='flex min-w-0 items-center gap-2'>
+            <Input aria-label={t('Referral link')} value={props.affiliateLink} readOnly className='h-9 min-w-0 flex-1 bg-background/70 font-mono text-xs' />
+            <CopyButton value={props.affiliateLink} variant='outline' className='size-9 bg-background' iconClassName='size-4' tooltip={t('Copy referral link')} aria-label={t('Copy referral link')} />
+          </div>
+        ) : null}
         {props.error ? <div role='alert' className='flex flex-wrap items-center gap-2 text-sm'><span>{t('Unable to load affiliate rewards')}</span><Button size='sm' variant='outline' onClick={props.onRetry}>{t('Retry')}</Button></div> : null}
         {blocked ? <p role='alert' className='text-sm text-destructive'>{summary?.blocked_reason ? t(summary.blocked_reason) : t('Reward transfers are paused while a receivable is unresolved.')}</p> : null}
         {props.complianceConfirmed === false ? <p className='text-xs text-muted-foreground'>{t('Referral reward transfer is disabled until the administrator confirms compliance terms.')}</p> : null}

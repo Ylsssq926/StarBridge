@@ -148,6 +148,12 @@ func ListAffiliatePlanCards(includeDisabled bool) ([]AffiliatePlanCard, error) {
 			Revision: config.Revision, Enabled: config.Enabled, RulesJSON: plan.RulesJSON, PlanVersionID: plan.ID,
 		})
 	}
+	order := map[AffiliateMode]int{
+		AffiliateModeQualityFirstFunding: 0,
+		AffiliateModeVolumeFirstFunding:  1,
+		AffiliateModeConsumptionWindow:   2,
+	}
+	slices.SortFunc(cards, func(a, b AffiliatePlanCard) int { return order[a.Mode] - order[b.Mode] })
 	return cards, nil
 }
 
