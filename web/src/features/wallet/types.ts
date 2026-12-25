@@ -243,7 +243,7 @@ export interface AffiliateSummary {
   partner: AffiliatePartnerSummary | null
   application?: AffiliateApplicationSummary | null
   selection_version: number
-  plan: { id: number; plan_key: string; version: number; mode?: AffiliatePlan['mode'] } | null
+  plan: { id: number; plan_key: string; version: number; mode?: AffiliatePlan['mode']; rules_json?: string } | null
   invites: number
   pending_fen: number
   current_plan_version_id?: number | null

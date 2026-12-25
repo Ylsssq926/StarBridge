@@ -21,7 +21,7 @@ it('saves a plan card without release or date fields', async () => {
   const user = userEvent.setup()
   expect(await screen.findByText('Tiered first top-up')).toBeVisible()
   expect(screen.queryByText('Release key')).toBeNull()
-  const rates = screen.getAllByLabelText('Rate (%)')
+  const rates = screen.getAllByLabelText('Base commission rate (%)')
   fireEvent.change(rates[0], { target: { value: '9' } })
   await user.click(screen.getAllByRole('button', { name: 'Save' })[0])
   await waitFor(() => expect(put).toHaveBeenCalledWith('/api/affiliate/admin/plan-cards/quality_first_funding', expect.objectContaining({ expected_revision: 1, rules: expect.objectContaining({ mode: 'quality_first_funding', quality: expect.objectContaining({ base_rate_bps: 900 }) }) })))

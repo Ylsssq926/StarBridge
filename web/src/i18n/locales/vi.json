@@ -8142,6 +8142,16 @@
     "Application pending": "Đơn đang chờ duyệt",
     "Application rejected": "Đơn bị từ chối",
     "Apply as partner": "Đăng ký làm đối tác",
-    "Unable to apply": "Không thể gửi đơn"
+    "Unable to apply": "Không thể gửi đơn",
+    "Qualifying top-up (CNY)": "Mức nạp đủ điều kiện (CNY)",
+    "Base commission rate (%)": "Tỷ lệ hoa hồng cơ bản (%)",
+    "Commission rate (%)": "Tỷ lệ hoa hồng (%)",
+    "Consumption rebate rate (%)": "Tỷ lệ hoàn tiền tiêu dùng (%)",
+    "Higher tier threshold (CNY)": "Ngưỡng bậc cao hơn (CNY)",
+    "Higher tier rate (%)": "Tỷ lệ bậc cao hơn (%)",
+    "Reward cap per invitee (CNY)": "Giới hạn thưởng mỗi người được mời (CNY)",
+    "Within {{days}} days of registration, a single top-up of {{min}} earns {{base}}%; from {{tier}} it earns {{upper}}%; max {{cap}} per invitee.": "Trong vòng {{days}} ngày sau khi đăng ký, một lần nạp từ {{min}} nhận {{base}}%; từ {{tier}} nhận {{upper}}%; tối đa {{cap}} mỗi người được mời.",
+    "Within {{days}} days of registration, a first single top-up of {{min}} earns {{rate}}%; max {{cap}} per invitee.": "Trong vòng {{days}} ngày sau khi đăng ký, lần nạp đầu tiên từ {{min}} nhận {{rate}}%; tối đa {{cap}} mỗi người được mời.",
+    "Within {{days}} days of registration, a single top-up of {{min}} activates the plan; within {{window}} days after activation, actual spending of that top-up earns {{rate}}%; max {{cap}} per invitee. The activation top-up itself does not earn a commission.": "Trong vòng {{days}} ngày sau khi đăng ký, một lần nạp từ {{min}} sẽ kích hoạt gói; trong {{window}} ngày sau kích hoạt, chi tiêu thực tế của khoản nạp đó nhận {{rate}}%; tối đa {{cap}} mỗi người được mời. Khoản nạp kích hoạt không tạo hoa hồng."
   }
 }

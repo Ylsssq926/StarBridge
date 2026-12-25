@@ -25,8 +25,10 @@ it('applies with the selected plan instead of self-switching later', async () =>
 })
 
 it('shows the bound plan and does not offer self-selection to an active partner', () => {
-  const summary: AffiliateSummary = { partner: { id: 1, user_id: 2, status: 'active', allowed_plan_version_ids: '[1]', current_plan_version_id: 1, starts_at: 0, ends_at: null }, application: null, selection_version: 1, plan: { id: 1, plan_key: 'quality_first_funding', version: 1, mode: 'quality_first_funding' }, invites: 0, pending_fen: 0, available_quota: 0, net_reward_fen: 0, receivable_quota: 0, blocked_reason: '' }
+  const rules = JSON.stringify({ mode: 'quality_first_funding', quality: { minimum_fen: 2000, base_rate_bps: 800, upper_tier_minimum_fen: 20000, upper_rate_bps: 1000, per_invitee_cap_fen: 5000, window_seconds: 2592000 } })
+  const summary: AffiliateSummary = { partner: { id: 1, user_id: 2, status: 'active', allowed_plan_version_ids: '[1]', current_plan_version_id: 1, starts_at: 0, ends_at: null }, application: null, selection_version: 1, plan: { id: 1, plan_key: 'quality_first_funding', version: 1, mode: 'quality_first_funding', rules_json: rules }, invites: 0, pending_fen: 0, available_quota: 0, net_reward_fen: 0, receivable_quota: 0, blocked_reason: '' }
   wrap(<AffiliateRewardsCard {...props} summary={summary} />)
   expect(screen.getByText(/Tiered first top-up/)).toBeVisible()
+  expect(screen.getByText(/Within 30 days of registration/)).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
 })

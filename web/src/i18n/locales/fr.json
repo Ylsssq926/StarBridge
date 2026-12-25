@@ -8142,6 +8142,16 @@
     "Application pending": "Demande en attente",
     "Application rejected": "Demande refusée",
     "Apply as partner": "Devenir partenaire",
-    "Unable to apply": "Impossible d’envoyer la demande"
+    "Unable to apply": "Impossible d’envoyer la demande",
+    "Qualifying top-up (CNY)": "Recharge éligible (CNY)",
+    "Base commission rate (%)": "Taux de commission de base (%)",
+    "Commission rate (%)": "Taux de commission (%)",
+    "Consumption rebate rate (%)": "Taux de remise sur consommation (%)",
+    "Higher tier threshold (CNY)": "Seuil du palier supérieur (CNY)",
+    "Higher tier rate (%)": "Taux du palier supérieur (%)",
+    "Reward cap per invitee (CNY)": "Plafond de récompense par invité (CNY)",
+    "Within {{days}} days of registration, a single top-up of {{min}} earns {{base}}%; from {{tier}} it earns {{upper}}%; max {{cap}} per invitee.": "Dans les {{days}} jours suivant l’inscription, une recharge unique de {{min}} rapporte {{base}} % ; à partir de {{tier}}, {{upper}} % ; plafond {{cap}} par invité.",
+    "Within {{days}} days of registration, a first single top-up of {{min}} earns {{rate}}%; max {{cap}} per invitee.": "Dans les {{days}} jours suivant l’inscription, la première recharge unique de {{min}} rapporte {{rate}} % ; plafond {{cap}} par invité.",
+    "Within {{days}} days of registration, a single top-up of {{min}} activates the plan; within {{window}} days after activation, actual spending of that top-up earns {{rate}}%; max {{cap}} per invitee. The activation top-up itself does not earn a commission.": "Dans les {{days}} jours suivant l’inscription, une recharge unique de {{min}} active le plan ; dans les {{window}} jours suivant l’activation, les dépenses réelles de cette recharge rapportent {{rate}} % ; plafond {{cap}} par invité. La recharge d’activation ne rapporte aucune commission."
   }
 }

@@ -9,6 +9,7 @@ import { IconBadge } from '@/components/ui/icon-badge'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cny, modeName } from '@/features/affiliate-admin/lib/plan-form'
+import { parsePlanRules, planSummary } from '@/features/affiliate-admin/lib/plan-summary'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber, formatQuota } from '@/lib/format'
 import { getServerErrorMessage } from '@/lib/server-error-message'
@@ -40,6 +41,9 @@ export function AffiliateRewardsCard(props: AffiliateRewardsCardProps) {
   const { plans, apply } = useAffiliateApplication(!partner)
   const [mode, setMode] = useState('')
   const selectedMode = mode || plans.data?.[0]?.mode || 'quality_first_funding'
+  const selectedCard = plans.data?.find((plan) => plan.mode === (application?.status === 'pending' ? application.mode : selectedMode))
+  const rules = partner ? parsePlanRules(summary?.plan?.rules_json) ?? parsePlanRules(selectedCard?.rules_json) : parsePlanRules(selectedCard?.rules_json)
+  const summaryText = rules ? planSummary(rules, t, i18n.language) : ''
 
   if (props.loading) {
     return (
@@ -88,8 +92,10 @@ export function AffiliateRewardsCard(props: AffiliateRewardsCardProps) {
         ) : null}
 
         {partner ? <p className='text-sm text-muted-foreground'>{t('Current plan')}: {summary?.plan?.mode ? modeName(summary.plan.mode, t) : '—'}</p> : null}
+        {partner && summaryText ? <p className='text-xs leading-relaxed text-muted-foreground'>{summaryText}</p> : null}
         {partner && partner.status !== 'active' ? <p role='alert' className='text-sm text-destructive'>{t('Status')}: {t(partner.status === 'paused' || partner.status === 'stopped' ? 'Paused' : 'Terminated')}</p> : null}
         {!partner && application?.status === 'pending' ? <p className='text-sm text-muted-foreground'>{t('Application pending')}: {modeName(application.mode, t)}</p> : null}
+        {!partner && application?.status === 'pending' && summaryText ? <p className='text-xs leading-relaxed text-muted-foreground'>{summaryText}</p> : null}
         {!partner && application?.status === 'rejected' ? <p role='alert' className='text-sm text-destructive'>{t('Application rejected')}: {application.reason}</p> : null}
 
         {summary && !partner && (!application || application.status === 'rejected') ? (
@@ -101,6 +107,7 @@ export function AffiliateRewardsCard(props: AffiliateRewardsCardProps) {
               </select>
               <Button size='sm' disabled={apply.isPending || !plans.data?.length} onClick={() => apply.mutate(selectedMode)}>{t('Apply')}</Button>
             </div>
+            {summaryText ? <p className='text-xs leading-relaxed text-muted-foreground'>{summaryText}</p> : null}
             {apply.error ? <p role='alert' className='text-xs text-destructive'>{getServerErrorMessage(apply.error, t('Unable to apply'))}</p> : null}
           </div>
         ) : null}

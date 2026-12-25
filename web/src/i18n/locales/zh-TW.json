@@ -8142,6 +8142,16 @@
     "Application pending": "申請待審核",
     "Application rejected": "申請被拒絕",
     "Apply as partner": "申請成為合夥人",
-    "Unable to apply": "申請失敗"
+    "Unable to apply": "申請失敗",
+    "Qualifying top-up (CNY)": "達標儲值金額（元）",
+    "Base commission rate (%)": "基礎返佣比例（%）",
+    "Commission rate (%)": "返佣比例（%）",
+    "Consumption rebate rate (%)": "消費返佣比例（%）",
+    "Higher tier threshold (CNY)": "高檔起點金額（元）",
+    "Higher tier rate (%)": "高檔返佣比例（%）",
+    "Reward cap per invitee (CNY)": "每位被邀請人獎勵上限（元）",
+    "Within {{days}} days of registration, a single top-up of {{min}} earns {{base}}%; from {{tier}} it earns {{upper}}%; max {{cap}} per invitee.": "被邀請人註冊後 {{days}} 天內，單筆儲值滿 {{min}} 返 {{base}}%；滿 {{tier}} 起返 {{upper}}%；每位被邀請人最高 {{cap}}。",
+    "Within {{days}} days of registration, a first single top-up of {{min}} earns {{rate}}%; max {{cap}} per invitee.": "被邀請人註冊後 {{days}} 天內，首次單筆儲值滿 {{min}} 返 {{rate}}%；每位被邀請人最高 {{cap}}。",
+    "Within {{days}} days of registration, a single top-up of {{min}} activates the plan; within {{window}} days after activation, actual spending of that top-up earns {{rate}}%; max {{cap}} per invitee. The activation top-up itself does not earn a commission.": "被邀請人註冊後 {{days}} 天內，單筆儲值滿 {{min}} 啟用方案；啟用後 {{window}} 天內，這筆儲值的實際消費返 {{rate}}%；每位被邀請人最高 {{cap}}。啟用儲值本身不產生佣金。"
   }
 }
