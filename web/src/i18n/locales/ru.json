@@ -8142,6 +8142,16 @@
     "Application pending": "Заявка на рассмотрении",
     "Application rejected": "Заявка отклонена",
     "Apply as partner": "Стать партнёром",
-    "Unable to apply": "Не удалось подать заявку"
+    "Unable to apply": "Не удалось подать заявку",
+    "Qualifying top-up (CNY)": "Подходящее пополнение (CNY)",
+    "Base commission rate (%)": "Базовая ставка комиссии (%)",
+    "Commission rate (%)": "Ставка комиссии (%)",
+    "Consumption rebate rate (%)": "Ставка возврата за расходы (%)",
+    "Higher tier threshold (CNY)": "Порог повышенного уровня (CNY)",
+    "Higher tier rate (%)": "Ставка повышенного уровня (%)",
+    "Reward cap per invitee (CNY)": "Лимит награды на приглашённого (CNY)",
+    "Within {{days}} days of registration, a single top-up of {{min}} earns {{base}}%; from {{tier}} it earns {{upper}}%; max {{cap}} per invitee.": "В течение {{days}} дней после регистрации одно пополнение от {{min}} даёт {{base}}%; от {{tier}} — {{upper}}%; лимит {{cap}} на приглашённого.",
+    "Within {{days}} days of registration, a first single top-up of {{min}} earns {{rate}}%; max {{cap}} per invitee.": "В течение {{days}} дней после регистрации первое пополнение от {{min}} даёт {{rate}}%; лимит {{cap}} на приглашённого.",
+    "Within {{days}} days of registration, a single top-up of {{min}} activates the plan; within {{window}} days after activation, actual spending of that top-up earns {{rate}}%; max {{cap}} per invitee. The activation top-up itself does not earn a commission.": "В течение {{days}} дней после регистрации пополнение от {{min}} активирует план; в течение {{window}} дней после активации реальные расходы этого пополнения дают {{rate}}%; лимит {{cap}} на приглашённого. Само активационное пополнение комиссию не приносит."
   }
 }

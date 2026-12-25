@@ -8142,6 +8142,16 @@
     "Application pending": "Application pending",
     "Application rejected": "Application rejected",
     "Apply as partner": "Apply as partner",
-    "Unable to apply": "Unable to apply"
+    "Unable to apply": "Unable to apply",
+    "Qualifying top-up (CNY)": "Qualifying top-up (CNY)",
+    "Base commission rate (%)": "Base commission rate (%)",
+    "Commission rate (%)": "Commission rate (%)",
+    "Consumption rebate rate (%)": "Consumption rebate rate (%)",
+    "Higher tier threshold (CNY)": "Higher tier threshold (CNY)",
+    "Higher tier rate (%)": "Higher tier rate (%)",
+    "Reward cap per invitee (CNY)": "Reward cap per invitee (CNY)",
+    "Within {{days}} days of registration, a single top-up of {{min}} earns {{base}}%; from {{tier}} it earns {{upper}}%; max {{cap}} per invitee.": "Within {{days}} days of registration, a single top-up of {{min}} earns {{base}}%; from {{tier}} it earns {{upper}}%; max {{cap}} per invitee.",
+    "Within {{days}} days of registration, a first single top-up of {{min}} earns {{rate}}%; max {{cap}} per invitee.": "Within {{days}} days of registration, a first single top-up of {{min}} earns {{rate}}%; max {{cap}} per invitee.",
+    "Within {{days}} days of registration, a single top-up of {{min}} activates the plan; within {{window}} days after activation, actual spending of that top-up earns {{rate}}%; max {{cap}} per invitee. The activation top-up itself does not earn a commission.": "Within {{days}} days of registration, a single top-up of {{min}} activates the plan; within {{window}} days after activation, actual spending of that top-up earns {{rate}}%; max {{cap}} per invitee. The activation top-up itself does not earn a commission."
   }
 }

@@ -60,10 +60,11 @@ type AffiliateSelfPartner struct {
 }
 
 type AffiliateSelfPlan struct {
-	ID      int64         `json:"id"`
-	PlanKey string        `json:"plan_key"`
-	Version int64         `json:"version"`
-	Mode    AffiliateMode `json:"mode"`
+	ID        int64         `json:"id"`
+	PlanKey   string        `json:"plan_key"`
+	Version   int64         `json:"version"`
+	Mode      AffiliateMode `json:"mode"`
+	RulesJSON string        `json:"rules_json"`
 }
 
 type AffiliateSelfApplication struct {
@@ -256,7 +257,7 @@ func GetAffiliateSelfSummary(userID int) (AffiliateSelfSummary, error) {
 		if err := DB.First(&plan, *partner.CurrentPlanVersionID).Error; err != nil {
 			return result, err
 		}
-		result.Plan = &AffiliateSelfPlan{ID: plan.ID, PlanKey: plan.PlanKey, Version: plan.Version, Mode: plan.Mode}
+		result.Plan = &AffiliateSelfPlan{ID: plan.ID, PlanKey: plan.PlanKey, Version: plan.Version, Mode: plan.Mode, RulesJSON: plan.RulesJSON}
 	}
 	var receivables int64
 	if err := DB.Model(&AffiliateReceivable{}).

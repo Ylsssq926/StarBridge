@@ -8142,6 +8142,16 @@
     "Application pending": "申请待审核",
     "Application rejected": "申请被拒绝",
     "Apply as partner": "申请成为合伙人",
-    "Unable to apply": "申请失败"
+    "Unable to apply": "申请失败",
+    "Qualifying top-up (CNY)": "达标充值金额（元）",
+    "Base commission rate (%)": "基础返佣比例（%）",
+    "Commission rate (%)": "返佣比例（%）",
+    "Consumption rebate rate (%)": "消费返佣比例（%）",
+    "Higher tier threshold (CNY)": "高档起点金额（元）",
+    "Higher tier rate (%)": "高档返佣比例（%）",
+    "Reward cap per invitee (CNY)": "每位被邀请人奖励上限（元）",
+    "Within {{days}} days of registration, a single top-up of {{min}} earns {{base}}%; from {{tier}} it earns {{upper}}%; max {{cap}} per invitee.": "被邀请人注册后 {{days}} 天内，单笔充值满 {{min}} 返 {{base}}%；满 {{tier}} 起返 {{upper}}%；每位被邀请人最高 {{cap}}。",
+    "Within {{days}} days of registration, a first single top-up of {{min}} earns {{rate}}%; max {{cap}} per invitee.": "被邀请人注册后 {{days}} 天内，首次单笔充值满 {{min}} 返 {{rate}}%；每位被邀请人最高 {{cap}}。",
+    "Within {{days}} days of registration, a single top-up of {{min}} activates the plan; within {{window}} days after activation, actual spending of that top-up earns {{rate}}%; max {{cap}} per invitee. The activation top-up itself does not earn a commission.": "被邀请人注册后 {{days}} 天内，单笔充值满 {{min}} 激活方案；激活后 {{window}} 天内，这笔充值的实际消费返 {{rate}}%；每位被邀请人最高 {{cap}}。激活充值本身不产生佣金。"
   }
 }

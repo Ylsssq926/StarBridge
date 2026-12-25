@@ -8142,6 +8142,16 @@
     "Application pending": "申請承認待ち",
     "Application rejected": "申請却下",
     "Apply as partner": "パートナーを申請",
-    "Unable to apply": "申請できません"
+    "Unable to apply": "申請できません",
+    "Qualifying top-up (CNY)": "対象チャージ金額 (CNY)",
+    "Base commission rate (%)": "基本報酬率 (%)",
+    "Commission rate (%)": "報酬率 (%)",
+    "Consumption rebate rate (%)": "消費還元率 (%)",
+    "Higher tier threshold (CNY)": "上位ティアの開始金額 (CNY)",
+    "Higher tier rate (%)": "上位ティアの報酬率 (%)",
+    "Reward cap per invitee (CNY)": "招待者あたりの報酬上限 (CNY)",
+    "Within {{days}} days of registration, a single top-up of {{min}} earns {{base}}%; from {{tier}} it earns {{upper}}%; max {{cap}} per invitee.": "登録後 {{days}} 日以内の単回チャージが {{min}} 以上で {{base}}%、{{tier}} 以上で {{upper}}%、招待者あたり上限 {{cap}}。",
+    "Within {{days}} days of registration, a first single top-up of {{min}} earns {{rate}}%; max {{cap}} per invitee.": "登録後 {{days}} 日以内の初回単回チャージが {{min}} 以上で {{rate}}%、招待者あたり上限 {{cap}}。",
+    "Within {{days}} days of registration, a single top-up of {{min}} activates the plan; within {{window}} days after activation, actual spending of that top-up earns {{rate}}%; max {{cap}} per invitee. The activation top-up itself does not earn a commission.": "登録後 {{days}} 日以内の単回チャージ {{min}} 以上でプランが有効化され、有効化後 {{window}} 日以内のそのチャージの実消費に {{rate}}% が付与されます。招待者あたり上限 {{cap}}。有効化チャージ自体には報酬はありません。"
   }
 }

@@ -9,15 +9,12 @@ import { Label } from '@/components/ui/label'
 import { handleServerError } from '@/lib/handle-server-error'
 import { planCardsQuery, savePlanCard } from '../api'
 import { modeName } from '../lib/plan-form'
-import { rulesSchema, type PlanCard, type Rules } from '../types'
+import { parsePlanRules, planSummary } from '../lib/plan-summary'
+import type { PlanCard, Rules } from '../types'
 
 function readCardRules(card: PlanCard): Rules | undefined {
-  try {
-    const parsed = rulesSchema.safeParse(JSON.parse(card.rules_json))
-    return parsed.success && parsed.data.mode === card.mode ? parsed.data : undefined
-  } catch {
-    return undefined
-  }
+  const rules = parsePlanRules(card.rules_json)
+  return rules?.mode === card.mode ? rules : undefined
 }
 
 function money(value: number): string {
@@ -29,9 +26,14 @@ function rate(value: number): string {
 }
 
 function PlanCardEditor(props: { card: PlanCard }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const client = useQueryClient()
   const rules = readCardRules(props.card)
+  const thresholdLabel = props.card.mode === 'consumption_window' ? t('Activation top-up (CNY)') : t('Qualifying top-up (CNY)')
+  let rateLabel = t('Commission rate (%)')
+  if (props.card.mode === 'quality_first_funding') rateLabel = t('Base commission rate (%)')
+  else if (props.card.mode === 'consumption_window') rateLabel = t('Consumption rebate rate (%)')
+  const capLabel = t('Reward cap per invitee (CNY)')
   const [values, setValues] = useState(() => {
     if (rules?.mode === 'quality_first_funding') return { minimum: money(rules.quality.minimum_fen), rate: rate(rules.quality.base_rate_bps), upper: money(rules.quality.upper_tier_minimum_fen), upperRate: rate(rules.quality.upper_rate_bps), cap: money(rules.quality.per_invitee_cap_fen) }
     if (rules?.mode === 'volume_first_funding') return { minimum: money(rules.volume.minimum_fen), rate: rate(rules.volume.rate_bps), upper: '', upperRate: '', cap: money(rules.volume.per_invitee_cap_fen) }
@@ -69,14 +71,15 @@ function PlanCardEditor(props: { card: PlanCard }) {
           <h3 className='font-semibold'>{modeName(props.card.mode, t)}</h3>
           <span className='text-xs text-muted-foreground'>{t('30 days')}</span>
         </div>
+        {rules ? <p className='text-xs leading-relaxed text-muted-foreground'>{planSummary(rules, t, i18n.language)}</p> : null}
         <div className='grid gap-3 sm:grid-cols-2'>
-          <div className='grid gap-1'><Label>{props.card.mode === 'consumption_window' ? t('Activation top-up (CNY)') : t('Minimum top-up (CNY)')}</Label><Input aria-label={props.card.mode === 'consumption_window' ? t('Activation top-up (CNY)') : t('Minimum top-up (CNY)')} inputMode='decimal' value={values.minimum} onChange={(e) => change('minimum', e.target.value)} /></div>
-          <div className='grid gap-1'><Label>{t('Rate (%)')}</Label><Input aria-label={t('Rate (%)')} inputMode='decimal' value={values.rate} onChange={(e) => change('rate', e.target.value)} /></div>
+          <div className='grid gap-1'><Label>{thresholdLabel}</Label><Input aria-label={thresholdLabel} inputMode='decimal' value={values.minimum} onChange={(e) => change('minimum', e.target.value)} /></div>
+          <div className='grid gap-1'><Label>{rateLabel}</Label><Input aria-label={rateLabel} inputMode='decimal' value={values.rate} onChange={(e) => change('rate', e.target.value)} /></div>
           {props.card.mode === 'quality_first_funding' ? <>
-            <div className='grid gap-1'><Label>{t('Upper tier starts at (CNY)')}</Label><Input aria-label={t('Upper tier starts at (CNY)')} inputMode='decimal' value={values.upper} onChange={(e) => change('upper', e.target.value)} /></div>
-            <div className='grid gap-1'><Label>{t('Upper rate (%)')}</Label><Input aria-label={t('Upper rate (%)')} inputMode='decimal' value={values.upperRate} onChange={(e) => change('upperRate', e.target.value)} /></div>
+            <div className='grid gap-1'><Label>{t('Higher tier threshold (CNY)')}</Label><Input aria-label={t('Higher tier threshold (CNY)')} inputMode='decimal' value={values.upper} onChange={(e) => change('upper', e.target.value)} /></div>
+            <div className='grid gap-1'><Label>{t('Higher tier rate (%)')}</Label><Input aria-label={t('Higher tier rate (%)')} inputMode='decimal' value={values.upperRate} onChange={(e) => change('upperRate', e.target.value)} /></div>
           </> : null}
-          <div className='grid gap-1'><Label>{t('Cap per invitee (CNY)')}</Label><Input aria-label={t('Cap per invitee (CNY)')} inputMode='decimal' value={values.cap} onChange={(e) => change('cap', e.target.value)} /></div>
+          <div className='grid gap-1'><Label>{capLabel}</Label><Input aria-label={capLabel} inputMode='decimal' value={values.cap} onChange={(e) => change('cap', e.target.value)} /></div>
         </div>
         <div className='flex justify-end'><Button size='sm' disabled={save.isPending} onClick={() => save.mutate()}>{t('Save')}</Button></div>
       </CardContent>
