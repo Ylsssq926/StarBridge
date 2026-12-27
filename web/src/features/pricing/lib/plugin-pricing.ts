@@ -88,6 +88,52 @@ export function withPluginPricing(
   }
 }
 
+// 37.5 is the server fallback ratio for models without an explicit ratio.
+const FALLBACK_MODEL_RATIO = 37.5
+
+// Whether the model-level price was explicitly configured (expression, fixed
+// request price, or a non-fallback token ratio).
+export function hasConfiguredModelPrice(model: PricingModel): boolean {
+  if (model.billing_expr?.trim()) return true
+  if (model.billing_mode === 'tiered_expr') return true
+  if (model.quota_type === 1) {
+    return (
+      typeof model.model_price === 'number' &&
+      Number.isFinite(model.model_price) &&
+      model.model_price > 0
+    )
+  }
+  return (
+    typeof model.model_ratio === 'number' &&
+    Number.isFinite(model.model_ratio) &&
+    model.model_ratio > 0 &&
+    model.model_ratio !== FALLBACK_MODEL_RATIO
+  )
+}
+
+// Whether a plugin variant carries a task-usage price that matches its schema.
+export function hasTaskPluginPricing(model: PricingModel): boolean {
+  const variants = model.billing_plugin_variants
+  if (!variants?.length) return false
+  return variants.some((variant) => {
+    if (!variant.billing_expr?.trim()) return false
+    return (
+      taskExpressionCompatible(
+        variant.billing_expr,
+        variant.billing_usage_schema ?? {},
+        Boolean(model.ordinary_pricing)
+      ) !== false
+    )
+  })
+}
+
+// Plugin task prices win over a model-level price that was never configured
+// (task-only models such as video get the server fallback ratio).
+export function prefersTaskPluginPricing(model: PricingModel): boolean {
+  if (!model.billing_plugin_variants?.length) return false
+  return hasTaskPluginPricing(model) && !hasConfiguredModelPrice(model)
+}
+
 // The model-level price as ordinary requests pay it: no plugin usage facts.
 export function withOrdinaryPricing(model: PricingModel): PricingModel {
   return {
@@ -100,9 +146,13 @@ export function withOrdinaryPricing(model: PricingModel): PricingModel {
 }
 
 // The price a model is summarised by: the model-level price when ordinary
-// requests still pay it, as most requests do; otherwise its plugin prices.
+// requests still pay a configured price; plugin task prices when the
+// model-level price is only the fallback; otherwise the plugin prices.
 export function withBasePricing(model: PricingModel): PricingModel {
-  return model.ordinary_pricing ? withOrdinaryPricing(model) : model
+  if (model.ordinary_pricing && !prefersTaskPluginPricing(model)) {
+    return withOrdinaryPricing(model)
+  }
+  return model
 }
 
 export function pluginExpressionsEqual(

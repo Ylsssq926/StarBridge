@@ -176,6 +176,24 @@ export const PricingSidebar = memo(function PricingSidebar(
     }
     return { vendors, tags, endpoints, quotas }
   }, [props.models])
+  // Task-usage and per-request groups show absolute prices, not a ratio.
+  const groupsWithoutRatio = useMemo(() => {
+    const stats = new Map<string, { total: number; token: number }>()
+    for (const model of props.models) {
+      const isToken = getModelQuotaType(model) === QUOTA_TYPES.TOKEN
+      for (const group of model.enable_groups ?? []) {
+        const entry = stats.get(group) ?? { total: 0, token: 0 }
+        entry.total += 1
+        if (isToken) entry.token += 1
+        stats.set(group, entry)
+      }
+    }
+    const hidden = new Set<string>()
+    for (const [group, entry] of stats) {
+      if (entry.total > 0 && entry.token === 0) hidden.add(group)
+    }
+    return hidden
+  }, [props.models])
   const quotaTypeLabels = getQuotaTypeLabels(t)
   const endpointTypeLabels = getEndpointTypeLabels(t)
 
@@ -203,7 +221,9 @@ export const PricingSidebar = memo(function PricingSidebar(
     ...props.groups.map((group) => ({
       value: group,
       label: group,
-      suffix: formatGroupRatio(props.groupRatios?.[group]),
+      suffix: groupsWithoutRatio.has(group)
+        ? undefined
+        : formatGroupRatio(props.groupRatios?.[group]),
     })),
   ]
 

@@ -304,6 +304,61 @@ describe('pricing controls', () => {
     ).toBeVisible()
   })
 
+  it('hides the ratio suffix for groups billed per task or per request', () => {
+    const models: PricingModel[] = [
+      {
+        id: 1,
+        model_name: 'gpt-x',
+        quota_type: 0,
+        model_ratio: 1,
+        completion_ratio: 1,
+        enable_groups: ['GPT-特惠'],
+      },
+      {
+        id: 2,
+        model_name: 'video-x',
+        quota_type: 0,
+        model_ratio: 37.5,
+        completion_ratio: 1,
+        enable_groups: ['视频-Seedance'],
+        billing_mode: 'tiered_expr',
+        billing_expr: 'tier("base", u("seconds") * 0.49)',
+        billing_usage_schema: {
+          seconds: { type: 'number', unit: 'second' },
+        },
+      },
+      {
+        id: 3,
+        model_name: 'gpt-image-2',
+        quota_type: 1,
+        model_ratio: 0,
+        completion_ratio: 0,
+        model_price: 0.14,
+        enable_groups: ['图片-特价'],
+      },
+    ]
+    render(
+      <PricingSidebar
+        {...toolbarProps()}
+        groups={['GPT-特惠', '视频-Seedance', '图片-特价']}
+        groupRatios={{
+          'GPT-特惠': 0.09,
+          '视频-Seedance': 1.8,
+          '图片-特价': 0.9,
+        }}
+        models={models}
+      />
+    )
+
+    expect(
+      screen.getByRole('button', { name: /^GPT-特惠\s*x0\.09$/ })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /^视频-Seedance$/ })
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: /^图片-特价$/ })).toBeVisible()
+  })
+
   it('changes the token unit and keeps the selected unit pressed when clicked again', async () => {
     const props = toolbarProps()
     const user = userEvent.setup()
