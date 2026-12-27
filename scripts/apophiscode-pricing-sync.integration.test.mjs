@@ -238,13 +238,7 @@ async function runSync({ gatewayUrl, upstreamUrl, dir, keysFile, apply = true, l
     args.push('--upstream', `${upstreamUrl}/api/pricing`)
   }
   if (apply) {
-    args.push(
-      '--apply',
-      '--multiplier',
-      '1.5',
-      '--backup',
-      path.join(dir, 'backup.json')
-    )
+    args.push('--apply', '--backup', path.join(dir, 'backup.json'))
   }
   return new Promise((resolve) => {
     const child = spawn(process.execPath, args, {
@@ -318,7 +312,7 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
     },
   })
   const gateway = createGateway({
-    groupRatio: { default: 1, 'GPT-优选': 0.15, 'GPT-特惠': 0.09, 'Claude-Kiro': 0.68, '视频-Grok': 1.5, '语音-TTS': 1 },
+    groupRatio: { default: 1, 'GPT-优选': 0.18, 'GPT-特惠': 0.09, 'Claude-Kiro': 0.85, '视频-Grok': 1.8, '语音-TTS': 1 },
     usableGroups: { 'GPT-优选': 'A', 'GPT-特惠': 'B', 'Claude-Kiro': 'C', '视频-Grok': 'D', '语音-TTS': 'E' },
     autoGroups: ['GPT-优选', 'GPT-特惠', 'Claude-Kiro', '视频-Grok'],
     entries: {
@@ -362,7 +356,7 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
     assert.ok(newGroupAlert)
     assert.equal(newGroupAlert.type, 'upstream_new_group')
     assert.equal(newGroupAlert.data.ratio, 0.2)
-    assert.equal(newGroupAlert.data.target_ratio_if_1_5x, 0.3)
+    assert.equal(newGroupAlert.data.target_ratio_if_default_multiplier, 0.4)
     const firstSeen = newGroupAlert.first_seen
 
     // Upstream raises a ratio, renames two groups (one for identical model sets), and raises a model base price.
@@ -394,9 +388,9 @@ test('follows price increases, rebinds renamed groups, prunes stale models and i
     assert.equal(state.bindings['2'].upstream_group, 'codex - 特惠新渠道')
     assert.equal(state.bindings['3'].upstream_group, 'claude - kiro新渠道')
     const ratios = optionObject(gateway, 'GroupRatio')
-    assert.equal(ratios['GPT-优选'], 0.3)
+    assert.equal(ratios['GPT-优选'], 0.4)
     assert.equal(ratios['GPT-特惠'], 0.18)
-    assert.equal(ratios['Claude-Kiro'], 0.9)
+    assert.equal(ratios['Claude-Kiro'], 1.1)
     assert.equal(gateway.state.entries.get('gpt-a').configured.ModelRatio, 1.5)
     assert.deepEqual(optionObject(gateway, 'AutoGroups'), ['GPT-优选', 'GPT-特惠', 'Claude-Kiro', '视频-Grok'])
     const alertsAfterSecond = JSON.parse(fs.readFileSync(path.join(dir, 'alerts.json'), 'utf8'))
@@ -465,7 +459,7 @@ test('suspends only a dead channel group and recovers it automatically when upst
     assert.equal(gateway.state.channels.find((c) => c.id === 2).status, 1)
     assert.equal(optionObject(gateway, 'UserUsableGroups')['Group-B'], 'desc B')
     assert.deepEqual(optionObject(gateway, 'AutoGroups'), ['Group-A', 'Group-B'])
-    assert.equal(optionObject(gateway, 'GroupRatio')['Group-B'], 3.6)
+    assert.equal(optionObject(gateway, 'GroupRatio')['Group-B'], 4.4)
     state = readState(dir)
     assert.equal(Object.keys(state.suspended).length, 0)
   } finally {
@@ -569,7 +563,7 @@ test('suspends an ambiguous rename and recovers once upstream resolves to one ca
     assert.equal(result.code, 0, `${result.stderr}\nSTDOUT: ${result.stdout}`)
     assert.match(result.stdout, /RECOVER channel#1/)
     assert.equal(gateway.state.channels.find((c) => c.id === 1).status, 1)
-    assert.equal(optionObject(gateway, 'GroupRatio').GX, 0.45)
+    assert.equal(optionObject(gateway, 'GroupRatio').GX, 0.55)
   } finally {
     await close(gateway.server)
     await close(upstream.server)

@@ -61,7 +61,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { DEFAULT_TOKEN_UNIT } from '../constants'
+import { DEFAULT_TOKEN_UNIT, QUOTA_TYPES } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
 import { usePricingData } from '../hooks/use-pricing-data'
 import type { ParsedTaskTier, ParsedTier } from '../lib/billing-expr'
@@ -78,9 +78,10 @@ import {
   isUnconfiguredTaskUsageModel,
   type DynamicPriceEntry,
 } from '../lib/dynamic-price'
-import { parseTags } from '../lib/filters'
+import { getModelQuotaType, parseTags } from '../lib/filters'
 import { getAvailableGroups, isTokenBasedModel } from '../lib/model-helpers'
 import {
+  prefersTaskPluginPricing,
   withBasePricing,
   withOrdinaryPricing,
   withPluginPricing,
@@ -1020,7 +1021,9 @@ function GroupPricingSection(props: GroupPricingSectionProps) {
   if (!variants?.length) {
     return <ProviderGroupPricingSection {...props} />
   }
-  const ordinary = props.model.ordinary_pricing
+  const ordinary =
+    Boolean(props.model.ordinary_pricing) &&
+    !prefersTaskPluginPricing(props.model)
   return (
     <section>
       <SectionTitle>{t('Pricing by Group')}</SectionTitle>
@@ -1098,6 +1101,9 @@ function ProviderGroupPricingSection(
   )
 
   const isTokenBased = isTokenBasedModel(props.model)
+  // Per-request / task-usage prices are absolute; the group ratio only
+  // explains how a token price was derived, so it is hidden there.
+  const showGroupRatio = getModelQuotaType(props.model) === QUOTA_TYPES.TOKEN
   const tokenUnitLabel = props.tokenUnit === 'K' ? '1K' : '1M'
 
   const extraPriceTypes = useMemo(() => {
@@ -1236,9 +1242,11 @@ function ProviderGroupPricingSection(
               <div key={group} className='overflow-hidden rounded-lg border'>
                 <div className='bg-muted/20 flex items-center justify-between gap-3 border-b px-3 py-2'>
                   <GroupBadge group={group} size='sm' />
-                  <span className='text-muted-foreground font-mono text-xs'>
-                    {ratio}x
-                  </span>
+                  {showGroupRatio && (
+                    <span className='text-muted-foreground font-mono text-xs'>
+                      {ratio}x
+                    </span>
+                  )}
                 </div>
                 <StaticDataTable
                   className='rounded-none border-0'
@@ -1428,13 +1436,17 @@ function ProviderGroupPricingSection(
             cellClassName: 'py-2.5',
             cell: (group) => <GroupBadge group={group} size='sm' />,
           },
-          {
-            id: 'ratio',
-            header: t('Ratio'),
-            className: thClass,
-            cellClassName: 'text-muted-foreground py-2.5 font-mono',
-            cell: (group) => `${props.groupRatio[group] || 1}x`,
-          },
+          ...(showGroupRatio
+            ? [
+                {
+                  id: 'ratio',
+                  header: t('Ratio'),
+                  className: thClass,
+                  cellClassName: 'text-muted-foreground py-2.5 font-mono',
+                  cell: (group: string) => `${props.groupRatio[group] || 1}x`,
+                },
+              ]
+            : []),
           ...(isTokenBased
             ? [
                 {

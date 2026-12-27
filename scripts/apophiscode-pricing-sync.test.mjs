@@ -7,46 +7,72 @@ import {
   channelModelNames,
   findUnknownUpstreamModelFields,
   isUpstreamChannel,
+  multiplierForGroup,
   planChannelPrune,
   planModelPricing,
   pricingValuesEqual,
+  ratioRoundingStep,
   resolveChannelBinding,
   roundUpRatio,
 } from './apophiscode-pricing-sync.mjs'
 
-test('roundUpRatio keeps two decimals and never drops below the 1.5x target', () => {
+test('roundUpRatio rounds up to the site ratio bands and never drops below the target', () => {
   const cases = [
-    [0.05, 0.08],
-    [0.06, 0.09],
-    [0.08, 0.12],
-    [0.1, 0.15],
-    [0.13, 0.2],
-    [0.16, 0.24],
-    [0.18, 0.27],
-    [0.25, 0.38],
-    [0.3, 0.45],
-    [0.45, 0.68],
-    [0.5, 0.75],
-    [0.65, 0.98],
-    [0.7, 1.05],
-    [1, 1.5],
-    [1.2, 1.8],
-    [1.6, 2.4],
-    [1.9, 2.85],
-    [2, 3],
-    [7, 10.5],
+    // 1.8x default
+    [0.5, 1.8, 0.9],
+    [0.65, 1.8, 1.2],
+    [0.45, 1.8, 0.85],
+    [5, 1.8, 9],
+    [0.35, 1.8, 0.65],
+    [0.3, 1.8, 0.55],
+    [0.16, 1.8, 0.3],
+    [0.07, 1.8, 0.13],
+    [1.2, 1.8, 2.2],
+    [0.18, 1.8, 0.35],
+    [2.4, 1.8, 4.4],
+    [1, 1.8, 1.8],
+    [0.23, 1.8, 0.45],
+    [6, 1.8, 11],
+    // 1.5x budget groups
+    [0.06, 1.5, 0.09],
+    [0.11, 1.5, 0.17],
+    [0.16, 1.5, 0.25],
+    [0.13, 1.5, 0.2],
+    [0.5, 1.5, 0.75],
+    [0.65, 1.5, 1],
+    [1.9, 1.5, 2.9],
+    [7, 1.5, 11],
+    [2, 2, 4],
   ]
-  for (const [upstream, expected] of cases) {
-    const value = roundUpRatio(upstream, 1.5, 2)
-    assert.equal(value, expected, `${upstream}`)
-    assert.ok(value >= upstream * 1.5 - 1e-12, `${upstream} margin`)
-    assert.ok(Math.abs(value * 100 - Math.round(value * 100)) < 1e-9, `${value} decimals`)
+  for (const [upstream, multiplier, expected] of cases) {
+    const value = roundUpRatio(upstream, multiplier)
+    assert.equal(value, expected, `${upstream}x${multiplier}`)
+    assert.ok(value >= upstream * multiplier - 1e-12, `${upstream} margin`)
   }
-  assert.equal(roundUpRatio(0.16, 2, 2), 0.32)
-  assert.throws(() => roundUpRatio(0, 1.5, 2))
-  assert.throws(() => roundUpRatio(0.1, 1, 2))
-  assert.throws(() => roundUpRatio(0.1, -1, 2))
-  assert.throws(() => roundUpRatio(0.1, 1.5, 9))
+  assert.equal(roundUpRatio(0.16, 2), 0.35)
+  assert.throws(() => roundUpRatio(0, 1.5))
+  assert.throws(() => roundUpRatio(0.1, 1))
+  assert.throws(() => roundUpRatio(0.1, -1))
+})
+
+test('ratioRoundingStep switches bands at 0.2 / 1 / 5 / 10', () => {
+  assert.equal(ratioRoundingStep(0.19), 0.01)
+  assert.equal(ratioRoundingStep(0.2), 0.05)
+  assert.equal(ratioRoundingStep(0.99), 0.05)
+  assert.equal(ratioRoundingStep(1), 0.1)
+  assert.equal(ratioRoundingStep(4.99), 0.1)
+  assert.equal(ratioRoundingStep(5), 0.5)
+  assert.equal(ratioRoundingStep(9.99), 0.5)
+  assert.equal(ratioRoundingStep(10), 1)
+})
+
+test('multiplierForGroup keeps budget groups at 1.5 and everything else at 1.8', () => {
+  assert.equal(multiplierForGroup('GPT-特惠'), 1.5)
+  assert.equal(multiplierForGroup('国产-特价'), 1.5)
+  assert.equal(multiplierForGroup('Claude-满血'), 1.8)
+  assert.equal(multiplierForGroup('新分组'), 1.8)
+  assert.equal(multiplierForGroup('随便一个组', { multiplier: 2 }), 2)
+  assert.equal(multiplierForGroup('GPT-特惠', { budgetGroups: ['别的组'] }), 1.8)
 })
 
 test('buildUpstreamGroupIndex collects ratios, model sets and per-call expression groups', () => {
@@ -102,6 +128,7 @@ test('resolveChannelBinding rebinds a renamed group from live key models', () =>
     keyModels: new Set(['a', 'b']),
     previousBinding: { upstream_group: 'codex - 官Key渠道' },
     localGroupRatio: 7.5,
+    multiplier: 1.5,
   })
   assert.equal(result.status, 'bound')
   assert.equal(result.upstreamGroup, 'codex - 官KEY渠道')
@@ -119,7 +146,8 @@ test('resolveChannelBinding breaks identical model sets with the local ratio tar
     channel: { models: 'a,b' },
     upstreamGroups,
     keyModels: new Set(['a', 'b']),
-    localGroupRatio: 0.45, // ceil(1.5 * 0.3)
+    localGroupRatio: 0.45, // roundUpRatio(0.3, 1.5) = 0.45
+    multiplier: 1.5,
   })
   assert.equal(result.status, 'bound')
   assert.equal(result.upstreamGroup, 'codex - 满血Fast')
@@ -136,6 +164,7 @@ test('resolveChannelBinding uses channel models when the upstream key lists no m
     upstreamGroups,
     keyModels: new Set(),
     localGroupRatio: 1.5,
+    multiplier: 1.5,
   })
   assert.equal(result.status, 'bound')
   assert.equal(result.upstreamGroup, 'seedance - 视频渠道')
