@@ -2,9 +2,11 @@
 //   1. Sync base model pricing verbatim from upstream (ratios, fixed prices,
 //      billing expressions, and the apovideo task plugin expressions).
 //   2. Compute each local group ratio as
-//        ceil_to_2dp(upstream group ratio * multiplier)
-//      so every model in the group earns at least the configured multiplier
-//      and every displayed ratio has at most two decimal places.
+//        round_up_to_step(upstream group ratio * multiplier)
+//      with the site's rounding bands (RATIO_ROUNDING_BANDS): <0.2 → 0.01,
+//      0.2–1 → 0.05, 1–5 → 0.1, 5–10 → 0.5, >=10 → 1. Rounding is always up.
+//      Default multiplier is 1.8; budget groups (BUDGET_GROUP_NAMES: GPT-特惠,
+//      国产-特价) stay at 1.5 no matter what upstream calls them.
 //
 // The upstream is known for renaming groups and models frequently. Instead of
 // a hardcoded local<->upstream group map, every apophiscode channel is anchored
@@ -25,8 +27,9 @@
 //   NEW_API_ADMIN_PASS  admin password
 //
 // Usage:
-//   node scripts/apophiscode-pricing-sync.mjs [--apply] [--multiplier 1.5]
-//     [--decimals 2] [--upstream URL] [--backup FILE] [--bindings FILE]
+//   node scripts/apophiscode-pricing-sync.mjs [--apply] [--multiplier 1.8]
+//     [--budget-multiplier 1.5] [--budget-groups GPT-特惠,国产-特价]
+//     [--upstream URL] [--backup FILE] [--bindings FILE]
 //     [--channel-keys FILE] [--verbose]
 //
 // Without --apply the script only prints the planned changes.
@@ -99,25 +102,63 @@ export function findUnknownUpstreamModelFields(upstream) {
   return [...unknown.entries()].map(([field, models]) => ({ field, models }))
 }
 
-export function roundUpRatio(upstreamRatio, multiplier = 1.5, decimals = 2) {
+export const DEFAULT_GROUP_MULTIPLIER = 1.8
+export const BUDGET_GROUP_MULTIPLIER = 1.5
+export const BUDGET_GROUP_NAMES = ['GPT-特惠', '国产-特价']
+
+// Site rounding policy (2026-12-28): round the target ratio UP to a tidy step
+// that depends on the raw value, so displayed ratios never look like 0.2112.
+export const RATIO_ROUNDING_BANDS = [
+  { below: 0.2, step: 0.01 },
+  { below: 1, step: 0.05 },
+  { below: 5, step: 0.1 },
+  { below: 10, step: 0.5 },
+  { below: Number.POSITIVE_INFINITY, step: 1 },
+]
+
+export function ratioRoundingStep(raw) {
+  for (const band of RATIO_ROUNDING_BANDS) {
+    if (raw < band.below - 1e-12) return band.step
+  }
+  return 1
+}
+
+export function multiplierForGroup(group, options = {}) {
+  const budgetGroups =
+    options.budgetGroups instanceof Set
+      ? options.budgetGroups
+      : new Set(
+          Array.isArray(options.budgetGroups)
+            ? options.budgetGroups
+            : BUDGET_GROUP_NAMES
+        )
+  if (budgetGroups.has(group)) {
+    return options.budgetMultiplier ?? BUDGET_GROUP_MULTIPLIER
+  }
+  return options.multiplier ?? DEFAULT_GROUP_MULTIPLIER
+}
+
+export function roundUpRatio(
+  upstreamRatio,
+  multiplier = DEFAULT_GROUP_MULTIPLIER
+) {
   if (!Number.isFinite(upstreamRatio) || upstreamRatio <= 0) {
     throw new Error(`invalid upstream ratio: ${upstreamRatio}`)
   }
   if (!Number.isFinite(multiplier) || multiplier <= 1 || multiplier > 100) {
     throw new Error(`invalid multiplier: ${multiplier}`)
   }
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 6) {
-    throw new Error(`invalid decimals: ${decimals}`)
-  }
-  const factor = 10 ** decimals
-  const raw = upstreamRatio * multiplier
-  const rounded = Math.ceil(normalizeNumber(raw * factor)) / factor
-  if (rounded < normalizeNumber(raw) - 1e-12) {
+  const raw = normalizeNumber(upstreamRatio * multiplier)
+  const step = ratioRoundingStep(raw)
+  const factor = Math.round(1 / step)
+  const units = Math.ceil(normalizeNumber(raw * factor) - 1e-9)
+  const rounded = normalizeNumber(units / factor)
+  if (rounded < normalizeNumber(upstreamRatio * multiplier) - 1e-12) {
     throw new Error(
       `rounding lost margin for ${upstreamRatio} (raw ${raw}, rounded ${rounded})`
     )
   }
-  return normalizeNumber(rounded)
+  return rounded
 }
 
 function normalizePricingForCompare(value) {
@@ -254,8 +295,9 @@ export function buildPricingDraft(
 function parseArgs(argv) {
   const options = {
     apply: false,
-    multiplier: 1.5,
-    decimals: 2,
+    multiplier: DEFAULT_GROUP_MULTIPLIER,
+    budgetMultiplier: BUDGET_GROUP_MULTIPLIER,
+    budgetGroups: [...BUDGET_GROUP_NAMES],
     upstream: process.env.APOPHISCODE_PRICING_URL || DEFAULT_UPSTREAM_URL,
     upstreamExplicit: Boolean(process.env.APOPHISCODE_PRICING_URL),
     lines: process.env.PRICING_SYNC_LINES_FILE || '',
@@ -270,8 +312,14 @@ function parseArgs(argv) {
     const arg = argv[i]
     if (arg === '--apply') options.apply = true
     else if (arg === '--multiplier') options.multiplier = Number(argv[++i])
-    else if (arg === '--decimals') options.decimals = Number(argv[++i])
-    else if (arg === '--upstream') {
+    else if (arg === '--budget-multiplier') {
+      options.budgetMultiplier = Number(argv[++i])
+    } else if (arg === '--budget-groups') {
+      options.budgetGroups = String(argv[++i])
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean)
+    } else if (arg === '--upstream') {
       options.upstream = argv[++i]
       options.upstreamExplicit = true
     } else if (arg === '--lines') options.lines = argv[++i]
@@ -569,8 +617,7 @@ export function resolveChannelBinding({
   keyForbidden = false,
   previousBinding = null,
   localGroupRatio,
-  multiplier = 1.5,
-  decimals = 2,
+  multiplier = DEFAULT_GROUP_MULTIPLIER,
   excludeGroups = null,
 }) {
   const previous = previousBinding?.upstream_group
@@ -606,7 +653,7 @@ export function resolveChannelBinding({
     }
     let target
     try {
-      target = roundUpRatio(info.ratio, multiplier, decimals)
+      target = roundUpRatio(info.ratio, multiplier)
     } catch {
       continue
     }
@@ -752,8 +799,7 @@ export function buildUpstreamGroupAlerts({
   upstream,
   upstreamGroups,
   boundUpstreamNames,
-  multiplier = 1.5,
-  decimals = 2,
+  multiplier = DEFAULT_GROUP_MULTIPLIER,
   previousAlerts = [],
 }) {
   const previous = new Map((previousAlerts || []).map((alert) => [alert?.id, alert]))
@@ -789,7 +835,7 @@ export function buildUpstreamGroupAlerts({
     }
     let target = null
     try {
-      target = roundUpRatio(info.ratio, multiplier, decimals)
+      target = roundUpRatio(info.ratio, multiplier)
     } catch {
       target = null
     }
@@ -805,7 +851,7 @@ export function buildUpstreamGroupAlerts({
       data: {
         upstream_group: name,
         ratio: info.ratio,
-        target_ratio_if_1_5x: target,
+        target_ratio_if_default_multiplier: target,
         description: usable[name] || null,
         models: [...info.models].sort(),
       },
@@ -934,12 +980,15 @@ export function buildLineFailoverAlert({
 
 async function main() {
   const options = parseArgs(process.argv.slice(2))
-  if (!Number.isFinite(options.multiplier) || options.multiplier <= 1 || options.multiplier > 100) {
-    throw new Error(`invalid multiplier: ${options.multiplier}`)
+  for (const [label, value] of [
+    ['multiplier', options.multiplier],
+    ['budget multiplier', options.budgetMultiplier],
+  ]) {
+    if (!Number.isFinite(value) || value <= 1 || value > 100) {
+      throw new Error(`invalid ${label}: ${value}`)
+    }
   }
-  if (!Number.isInteger(options.decimals) || options.decimals < 0 || options.decimals > 6) {
-    throw new Error(`invalid decimals: ${options.decimals}`)
-  }
+  options.budgetGroups = new Set(options.budgetGroups)
   const baseUrl = requireEnv('NEW_API_BASE').replace(/\/$/, '')
   const username = requireEnv('NEW_API_ADMIN_USER')
   const password = requireEnv('NEW_API_ADMIN_PASS')
@@ -1155,8 +1204,7 @@ async function main() {
           keyForbidden: item.keyForbidden,
           previousBinding: item.previousBinding,
           localGroupRatio: currentRatios[item.channel.group],
-          multiplier: options.multiplier,
-          decimals: options.decimals,
+          multiplier: multiplierForGroup(item.channel.group, options),
           excludeGroups: claimedGroups,
         })
         let accepted = false
@@ -1237,7 +1285,7 @@ async function main() {
     for (const item of bound) {
       let target
       try {
-        target = roundUpRatio(item.ratio, options.multiplier, options.decimals)
+        target = roundUpRatio(item.ratio, multiplierForGroup(item.localGroup, options))
       } catch (err) {
         suspensions.push({
           channelId: item.channel.id,
@@ -1286,7 +1334,6 @@ async function main() {
       upstreamGroups,
       boundUpstreamNames,
       multiplier: options.multiplier,
-      decimals: options.decimals,
       previousAlerts,
     })
     const lineAlerts = buildLineFailoverAlert({
@@ -1563,7 +1610,8 @@ async function main() {
           upstream: options.upstream,
           upstream_pricing_version: upstream.pricing_version || null,
           multiplier: options.multiplier,
-          decimals: options.decimals,
+          budget_multiplier: options.budgetMultiplier,
+          budget_groups: [...options.budgetGroups],
           before: {
             GroupRatio: optionValues.GroupRatio,
             UserUsableGroups: optionValues.UserUsableGroups,
