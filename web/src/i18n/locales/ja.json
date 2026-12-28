@@ -7095,6 +7095,7 @@
     "This slug is already in use": "このスラッグは既に使用されています",
     "This source lists no plugins of this kind.": "このソースにはこの種類のプラグインがありません。",
     "This source lists no plugins.": "このソースにはプラグインがありません。",
+    "This service is not offered in mainland China. Please confirm that you are not located in mainland China.": "本サービスは中国大陸向けには提供されていません。中国大陸に所在しないことをご確認ください。",
     "This Telegram account is already bound.": "この Telegram アカウントはすでに連携されています。",
     "This Telegram account is not linked. Sign in using another method and link it first.": "この Telegram アカウントは連携されていません。別の方法でログインしてから連携してください。",
     "This Telegram binding request has expired or has already been used.": "この Telegram 連携リクエストは期限切れか、すでに使用されています。",

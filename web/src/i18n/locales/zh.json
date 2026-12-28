@@ -7095,6 +7095,7 @@
     "This slug is already in use": "该 Slug 已被使用",
     "This source lists no plugins of this kind.": "该源未列出此类插件。",
     "This source lists no plugins.": "该源中没有插件。",
+    "This service is not offered in mainland China. Please confirm that you are not located in mainland China.": "本服务不面向中国大陆地区提供。请确认您不在中国大陆地区。",
     "This Telegram account is already bound.": "此 Telegram 账户已被绑定。",
     "This Telegram account is not linked. Sign in using another method and link it first.": "此 Telegram 账号尚未绑定，请先通过其他方式登录并绑定。",
     "This Telegram binding request has expired or has already been used.": "此 Telegram 绑定请求已过期或已使用。",
