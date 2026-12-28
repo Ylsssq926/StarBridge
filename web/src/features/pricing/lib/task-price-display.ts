@@ -95,8 +95,9 @@ export function taskTierShortLabel(
       return taskEnumLabel(definition, value, language)
     })
     .filter((part) => Boolean(part))
-  if (parts.length > 0)
+  if (parts.length > 0) {
     return parts.map((part) => normalizeTierToken(part)).join(' · ')
+  }
   return normalizeTierToken(tier.label || '')
 }
 
