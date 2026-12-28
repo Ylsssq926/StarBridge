@@ -64,8 +64,13 @@ export function LegalConsent({
       />
       <Label
         htmlFor='legal-consent'
-        className='text-muted-foreground items-start gap-1 text-left text-xs leading-5 font-normal'
+        className='text-muted-foreground flex-col items-start gap-1 text-left text-xs leading-5 font-normal'
       >
+        <span className='text-foreground/85 font-medium'>
+          {t(
+            'This service is not offered in mainland China. Please confirm that you are not located in mainland China.'
+          )}
+        </span>
         <span>
           {t('I have read and agree to the')}{' '}
           {hasUserAgreement && (
