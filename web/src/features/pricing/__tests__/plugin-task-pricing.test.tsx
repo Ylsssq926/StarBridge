@@ -138,10 +138,20 @@ describe('plugin task pricing display', () => {
     )
 
     expect(screen.getByText('Task billing')).toBeVisible()
-    // 0.49–4.6 USD/s times the 1.8 group ratio.
-    expect(screen.getByText('$0.882 – $8.28')).toBeVisible()
-    expect(view.container).toHaveTextContent('0.882 – 8.28/s')
-    expect(view.container).toHaveTextContent('480p · 5s ≈ $4.41')
+    // 0.49–4.6 USD/s times the 1.8 group ratio, listed per resolution tier
+    // instead of one unexplained range.
+    expect(view.container).toHaveTextContent(/480P\s*\$0\.882/)
+    expect(view.container).toHaveTextContent(/720P\s*\$1\.206/)
+    expect(view.container).toHaveTextContent(/4K\s*\$8\.28/)
+    expect(view.container).toHaveTextContent(
+      'USD · 4 tiers · 480P · 720P · 1080P · 4K'
+    )
+    expect(screen.queryByText('$0.882 – $8.28')).not.toBeInTheDocument()
+    expect(view.container).toHaveTextContent('480P · 5s ≈ $4.41')
+    // Structured specs replace the prose description for known video models.
+    expect(view.container).toHaveTextContent('480P / 720P / 1080P / 4K')
+    expect(view.container).toHaveTextContent('5–30 s')
+    expect(view.container).toHaveTextContent('First/last frame not supported')
     expect(screen.queryByText('Input')).not.toBeInTheDocument()
     expect(view.container).not.toHaveTextContent('75')
     expect(view.container).not.toHaveTextContent('1M')
@@ -160,6 +170,12 @@ describe('plugin task pricing display', () => {
     ).toBeGreaterThan(0)
     expect(screen.queryByText('1.8x')).not.toBeInTheDocument()
     expect(screen.queryByText(/1M tokens/)).not.toBeInTheDocument()
+    // The details view shows the same structured parameters as a table.
+    expect(screen.getByText('Parameters')).toBeVisible()
+    expect(screen.getByText('Per second')).toBeVisible()
+    expect(screen.getByText('480P / 720P / 1080P / 4K')).toBeVisible()
+    expect(screen.getByText('5–30 s')).toBeVisible()
+    expect(screen.getByText('First/last frame not supported')).toBeVisible()
   })
 
   it('shows an absolute per-request price without a ratio column', () => {

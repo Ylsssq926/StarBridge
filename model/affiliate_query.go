@@ -10,10 +10,12 @@ import (
 
 type AffiliatePartnerListRow struct {
 	AffiliatePartner
-	UsedFen      int64 `json:"used_fen"`
-	PendingFen   int64 `json:"pending_fen"`
-	NetRewardFen int64 `json:"net_reward_fen"`
-	Invites      int64 `json:"invites"`
+	Username     string `json:"username,omitempty"`
+	Email        string `json:"email,omitempty"`
+	UsedFen      int64  `json:"used_fen"`
+	PendingFen   int64  `json:"pending_fen"`
+	NetRewardFen int64  `json:"net_reward_fen"`
+	Invites      int64  `json:"invites"`
 }
 
 type AffiliateCommissionListRow struct {
@@ -112,6 +114,11 @@ func ListAffiliatePartners(offset, limit int) ([]AffiliatePartnerListRow, int64,
 	month := AffiliateBudgetMonth(common.GetTimestamp())
 	for _, partner := range partners {
 		row := AffiliatePartnerListRow{AffiliatePartner: partner}
+		var partnerUser User
+		if err := DB.Select("username, email").First(&partnerUser, partner.UserID).Error; err == nil {
+			row.Username = partnerUser.Username
+			row.Email = partnerUser.Email
+		}
 		if err := DB.Model(&AffiliateAttribution{}).Where("partner_id = ?", partner.ID).Count(&row.Invites).Error; err != nil {
 			return nil, 0, err
 		}

@@ -69,6 +69,7 @@ import { formatBillingCondition } from '../lib/billing-expression/condition-disp
 import { getTierCachePricingMode } from '../lib/cache-pricing'
 import {
   formatTaskUsageUnitPrice,
+  formatUsageExampleLabel,
   getDynamicPriceEntries,
   getDynamicPriceUnitLabelKey,
   getDynamicPricingSummary,
@@ -93,6 +94,7 @@ import {
   getTaskNumberFields,
 } from '../lib/task-expr'
 import { getTaskPricingDisplayTiers } from '../lib/task-matrix-display'
+import { getTaskModelSpec, taskModelSpecRows } from '../lib/task-model-specs'
 import {
   hasSimpleTaskPricing,
   taskPriceLabel,
@@ -636,6 +638,39 @@ function ModelHeader(props: { model: PricingModel }) {
         </p>
       )}
     </header>
+  )
+}
+
+// ----------------------------------------------------------------------------
+// Structured task-model parameters (duration, resolutions, material limits)
+// ----------------------------------------------------------------------------
+
+function TaskModelSpecSection(props: { model: PricingModel }) {
+  const { t, i18n } = useTranslation()
+  const spec = getTaskModelSpec(props.model.model_name)
+  if (!spec) return null
+  const rows = taskModelSpecRows(spec, i18n.language)
+  if (rows.length === 0) return null
+
+  return (
+    <section>
+      <SectionTitle>{t('Parameters')}</SectionTitle>
+      <dl className='bg-border/60 grid gap-px overflow-hidden rounded-lg border sm:grid-cols-2'>
+        {rows.map((row) => (
+          <div
+            key={row.key}
+            className='bg-card flex min-w-0 flex-col gap-0.5 px-3 py-2.5'
+          >
+            <dt className='text-muted-foreground text-[10px] font-medium tracking-wider uppercase'>
+              {row.label}
+            </dt>
+            <dd className='text-foreground text-sm font-medium break-words'>
+              {row.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 
@@ -1347,7 +1382,8 @@ function ProviderGroupPricingSection(
                           header: t('Spec'),
                           className: thClass,
                           cellClassName: 'text-muted-foreground py-2.5',
-                          cell: (row) => row.label,
+                          cell: (row) =>
+                            formatUsageExampleLabel(row.label, i18n.language),
                         },
                         {
                           id: 'price',
@@ -1560,6 +1596,8 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
 
         <TabsContent value='overview' className='space-y-6 outline-none'>
           <OverviewSummaryGrid model={props.model} />
+
+          <TaskModelSpecSection model={props.model} />
 
           <section className='bg-card/60 space-y-5 rounded-xl border p-4 shadow-sm'>
             <SectionTitle>{t('Pricing')}</SectionTitle>

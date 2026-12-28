@@ -28,6 +28,7 @@ import {
   getDynamicDisplayGroupRatio,
   getDynamicPriceUnitLabelKey,
   getDynamicPricingSummary,
+  getTaskFieldTierPrices,
   isUnconfiguredTaskUsageModel,
 } from '../lib/dynamic-price'
 import { isTokenBasedModel } from '../lib/model-helpers'
@@ -122,6 +123,7 @@ export function ModelPriceCell(props: {
     const hasRequestPrice = dynamic.primaryEntries.some(
       (entry) => entry.unit === 'request' || entry.unit === 'image'
     )
+    const tierNotes: string[] = []
     metrics = dynamic.primaryEntries
       .slice(0, hasRequestPrice ? 3 : 2)
       .map((entry) => {
@@ -134,6 +136,38 @@ export function ModelPriceCell(props: {
         let suffix = unitLabel ? `/${unitLabel}` : ''
         if (hasRequestPrice && entry.unit === 'token') {
           suffix = `/${t('{{unit}} tokens', { unit: tokenUnitLabel })}`
+        }
+        const tierPrices = entry.formattedRange
+          ? getTaskFieldTierPrices(
+              dynamic.tiers,
+              entry.field,
+              {
+                tokenUnit,
+                priceRate: options.priceRate,
+                usdExchangeRate: options.usdExchangeRate,
+                showRechargePrice: options.showRechargePrice,
+                groupRatioMultiplier: getDynamicDisplayGroupRatio(
+                  model,
+                  options.selectedGroup
+                ),
+                usageSchema: model.billing_usage_schema,
+                now: billingTime === undefined
+                  ? undefined
+                  : new Date(billingTime),
+              },
+              i18n.language
+            )
+          : []
+        const hasTierPrices = tierPrices.length > 1
+        if (hasTierPrices) {
+          tierNotes.push(
+            [
+              t('{{count}} tiers', { count: tierPrices.length }),
+              ...tierPrices.map((tierPrice) => tierPrice.label),
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          )
         }
         return {
           label:
@@ -166,7 +200,9 @@ export function ModelPriceCell(props: {
     }
     if (providerCaption) caption += ` · ${providerCaption}`
     if (unconfiguredCaption) caption += ` · ${unconfiguredCaption}`
-    if (dynamic.tierCount > 1) {
+    if (tierNotes.length > 0) {
+      caption += ` · ${tierNotes.join(' · ')}`
+    } else if (dynamic.tierCount > 1) {
       caption += ` · ${t('{{count}} tiers', { count: dynamic.tierCount })}`
     }
   } else {

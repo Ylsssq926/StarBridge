@@ -48,6 +48,7 @@ type AffiliatePlanCard struct {
 type AffiliateApplicationRow struct {
 	AffiliateApplication
 	Username string `json:"username,omitempty"`
+	Email    string `json:"email,omitempty"`
 }
 
 func affiliateModes() []AffiliateMode {
@@ -280,8 +281,9 @@ func ListAffiliateApplications(status string, offset, limit int) ([]AffiliateApp
 	for _, row := range rows {
 		item := AffiliateApplicationRow{AffiliateApplication: row}
 		var user User
-		if err := DB.Select("username").First(&user, row.UserID).Error; err == nil {
+		if err := DB.Select("username, email").First(&user, row.UserID).Error; err == nil {
 			item.Username = user.Username
+			item.Email = user.Email
 		}
 		result = append(result, item)
 	}

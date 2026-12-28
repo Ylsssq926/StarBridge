@@ -65,6 +65,41 @@ export function taskUsageUnitLabel(
   return resolveLocalizedText(definition.unitLabel, language) || fallback
 }
 
+/**
+ * Short label for one task tier, e.g. `480P` or `768P / 2K`. The card lists
+ * per-tier unit prices, so the label must stay readable in a single line.
+ */
+/**
+ * Tier tokens come straight from billing expressions (`480p`, `2k`). Keep the
+ * resolution casing consistent with the model description and example labels
+ * (`480P`, `2K`) so one card never mixes both spellings.
+ */
+function normalizeTierToken(label: string): string {
+  return label.replaceAll(/\b\d+(?:\.\d+)?\s?[pk]\b/gi, (token) =>
+    token.toUpperCase()
+  )
+}
+
+export function taskTierShortLabel(
+  tier: ParsedTaskTier,
+  schema: BillingUsageSchema | undefined,
+  language: string
+): string {
+  const parts = tier.conditions
+    .map(({ field, value }) => {
+      const definition = schema?.[field]
+      if (definition?.type === 'boolean') {
+        const label = taskPriceLabel(definition?.description, field, language)
+        return `${label}: ${value === 'true' ? '✓' : '✗'}`
+      }
+      return taskEnumLabel(definition, value, language)
+    })
+    .filter((part) => Boolean(part))
+  if (parts.length > 0)
+    return parts.map((part) => normalizeTierToken(part)).join(' · ')
+  return normalizeTierToken(tier.label || '')
+}
+
 export function taskPricingConditions(
   conditions: TaskTierCondition[],
   schema: BillingUsageSchema | undefined,

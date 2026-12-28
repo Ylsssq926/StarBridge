@@ -43,6 +43,7 @@ import {
 } from './cache-pricing'
 import { getDisplayGroupRatio } from './model-helpers'
 import { withPluginPricing } from './plugin-pricing'
+import { taskTierShortLabel } from './task-price-display'
 import {
   evaluateTaskVisualConfig,
   getTaskNumberFields,
@@ -87,6 +88,63 @@ export type CardExamplePrice = {
   label: string
   total: number
   formatted: string
+}
+
+export type TaskFieldTierPrice = {
+  label: string
+  value: number
+  formatted: string
+}
+
+/**
+ * Per-tier unit prices for one usage field, so a card can show `480P $0.88`
+ * instead of an unexplained `$0.88 – $8.28`. Tiers without a distinct price
+ * are skipped by the caller when fewer than two prices remain.
+ */
+export function getTaskFieldTierPrices(
+  tiers: DynamicPricingTier[],
+  field: string,
+  options: DynamicPriceOptions,
+  language: string
+): TaskFieldTierPrice[] {
+  const prices: TaskFieldTierPrice[] = []
+  const seen = new Set<string>()
+  for (const tier of tiers) {
+    if (!isTaskPricingTier(tier)) continue
+    const value = Number(tier.unitPrices[field])
+    if (!Number.isFinite(value) || value <= 0) continue
+    const label = taskTierShortLabel(tier, options.usageSchema, language)
+    const key = `${label}:${value}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    prices.push({
+      label,
+      value,
+      formatted: formatTaskUsageUnitPrice(value, options),
+    })
+  }
+  return prices
+}
+
+/**
+ * Usage examples come from the billing plugin in English (`480p · 5s`,
+ * `1 video`). Localize the unit words so the marketplace never mixes them
+ * into a Chinese price line.
+ */
+export function formatUsageExampleLabel(
+  label: string,
+  language: string
+): string {
+  let text = label
+    .replaceAll(/\b(\d+)p\b/gi, (_match, resolution: string) => `${resolution}P`)
+    .replaceAll(/\b(\d+)k\b/gi, (_match, resolution: string) => `${resolution}K`)
+  if (!language.toLowerCase().startsWith('zh')) return text
+  text = text
+    .replaceAll(/(\d+(?:\.\d+)?)\s*s\b/gi, '$1 秒')
+    .replaceAll(/\bseconds?\b/gi, '秒')
+    .replaceAll(/\bvideos?\b/gi, '条')
+    .replaceAll(/\bimages?\b/gi, '张')
+  return text
 }
 
 export type DynamicPricingTier = ParsedTier | ParsedTaskTier
