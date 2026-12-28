@@ -30,16 +30,19 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 import { DEFAULT_TOKEN_UNIT } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
 import {
+  formatUsageExampleLabel,
   getCardExamplePrice,
   getDynamicDisplayGroupRatio,
   getDynamicPriceUnitLabelKey,
   getDynamicPricingSummary,
+  getTaskFieldTierPrices,
   isUnconfiguredTaskUsageModel,
 } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
 import { isTokenBasedModel } from '../lib/model-helpers'
 import { withBasePricing } from '../lib/plugin-pricing'
 import { formatPrice, formatRequestPrice } from '../lib/price'
+import { getTaskModelSpec, taskModelSpecChips } from '../lib/task-model-specs'
 import { taskPriceLabel, taskUsageUnitLabel } from '../lib/task-price-display'
 import type { PricingModel, PriceType, TokenUnit } from '../types'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
@@ -67,6 +70,10 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const isTokenBased = isTokenBasedModel(model)
   const tokenUnitLabel = tokenUnit === 'K' ? '1K' : '1M'
   const tags = parseTags(props.model.tags)
+  const taskSpec = getTaskModelSpec(props.model.model_name)
+  const taskSpecChips = taskSpec
+    ? taskModelSpecChips(taskSpec, i18n.language)
+    : []
   const groups = props.model.enable_groups || []
   const endpoints = props.model.supported_endpoint_types || []
   const modelIconKey = props.model.icon || props.model.vendor_icon
@@ -109,6 +116,25 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [model, dynamicPriceOptions, currency]
   )
+  // A task price range is the min–max across tiers (resolution, provider). Show
+  // the tier prices themselves so the range never appears without a reason.
+  const taskTierPriceMap = useMemo(() => {
+    const prices = new Map<string, ReturnType<typeof getTaskFieldTierPrices>>()
+    if (!dynamicSummary?.isTaskUsage) return prices
+    for (const entry of dynamicSummary.primaryEntries) {
+      if (!entry.formattedRange) continue
+      const tierPrices = getTaskFieldTierPrices(
+        dynamicSummary.tiers,
+        entry.field,
+        dynamicPriceOptions,
+        i18n.language
+      )
+      if (tierPrices.length > 1) prices.set(entry.field, tierPrices)
+    }
+    return prices
+    // Currency is read indirectly by the price formatter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dynamicSummary, dynamicPriceOptions, i18n.language, currency])
   let priceSummary: ReactNode
   if (dynamicSummary) {
     const cacheReadEntries = dynamicSummary.secondaryEntries.filter(
@@ -156,6 +182,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
                   i18n.language
                 )
               }
+              const tierPrices = taskTierPriceMap.get(entry.field) ?? []
               return (
                 <div
                   key={entry.key}
@@ -167,15 +194,41 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
                   {label && (
                     <span className='text-muted-foreground text-xs break-words whitespace-normal'>
                       {label}
+                      {tierPrices.length > 1 && (
+                        <>
+                          {' · '}
+                          {t('{{count}} tiers', { count: tierPrices.length })}
+                        </>
+                      )}
                     </span>
                   )}
-                  <span className='flex flex-wrap items-baseline gap-x-1 font-mono text-sm font-semibold tabular-nums'>
-                    <span>{entry.formattedRange ?? entry.formatted}</span>
-                    <span className='text-muted-foreground text-xs font-normal whitespace-nowrap'>
-                      {' '}
-                      / {unitLabel}
+                  {tierPrices.length > 1 ? (
+                    <span className='flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-mono text-sm font-semibold tabular-nums'>
+                      {tierPrices.map((tierPrice) => (
+                        <span
+                          key={`${tierPrice.label}-${tierPrice.value}`}
+                          className='flex items-baseline gap-1'
+                        >
+                          <span className='text-muted-foreground text-xs font-normal'>
+                            {tierPrice.label}
+                          </span>
+                          <span>{tierPrice.formatted}</span>
+                        </span>
+                      ))}
+                      <span className='text-muted-foreground text-xs font-normal whitespace-nowrap'>
+                        {' '}
+                        / {unitLabel}
+                      </span>
                     </span>
-                  </span>
+                  ) : (
+                    <span className='flex flex-wrap items-baseline gap-x-1 font-mono text-sm font-semibold tabular-nums'>
+                      <span>{entry.formattedRange ?? entry.formatted}</span>
+                      <span className='text-muted-foreground text-xs font-normal whitespace-nowrap'>
+                        {' '}
+                        / {unitLabel}
+                      </span>
+                    </span>
+                  )}
                 </div>
               )
             })}
@@ -191,7 +244,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           )}
           {cardExamplePrice && (
             <span className='text-muted-foreground col-span-full text-xs break-words'>
-              {cardExamplePrice.label} ≈ {cardExamplePrice.formatted}
+              {formatUsageExampleLabel(cardExamplePrice.label, i18n.language)} ≈{' '}
+              {cardExamplePrice.formatted}
             </span>
           )}
           {dynamicSummary.isTaskUsage &&
@@ -307,10 +361,27 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       </CardHeader>
       <CardContent className='flex flex-1 flex-col gap-3'>
         <div className='flex min-w-0 flex-col gap-1.5'>
-          <p className='text-muted-foreground line-clamp-2 text-[13px] leading-5 break-words'>
-            {props.model.description ||
-              t('Open details for usage and pricing.')}
-          </p>
+          {taskSpecChips.length > 0 ? (
+            <div
+              role='group'
+              aria-label={t('Parameters')}
+              className='flex flex-wrap gap-1'
+            >
+              {taskSpecChips.map((chip) => (
+                <span
+                  key={chip}
+                  className='bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-medium'
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className='text-muted-foreground line-clamp-2 text-[13px] leading-5 break-words'>
+              {props.model.description ||
+                t('Open details for usage and pricing.')}
+            </p>
+          )}
           {tags.length > 0 && (
             <div
               role='group'

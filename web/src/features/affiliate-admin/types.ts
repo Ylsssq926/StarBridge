@@ -34,13 +34,14 @@ export type AffiliatePlanVersion=Period & {
  rules_json?:string;rules?:Rules;release_key:string|null;open_for_selection:boolean;release_ready?:boolean
 }
 export type PlanCard={mode:Mode;plan_key:string;version:number;revision:number;enabled:boolean;rules_json:string;plan_version_id:number}
-export type Application={id:number;user_id:number;username?:string;mode:Mode;status:'pending'|'approved'|'rejected';version:number;budget_fen:number;reason:string;created_at:number}
+export type Application={id:number;user_id:number;username?:string;email?:string;mode:Mode;status:'pending'|'approved'|'rejected';version:number;budget_fen:number;reason:string;created_at:number}
 export type Draft=Period & {id?:number;expected_revision:number;plan_key:string;version:number;rules:Rules;release_key:string}
 export const statuses=['active','paused','stopped','terminated'] as const
 export type PartnerStatus=typeof statuses[number]
 export type Assignment=Period & {user_id:number;expected_version:number;allowed_plan_version_ids:number[];monthly_budget_fen:number;status:typeof statuses[number];reason:string}
 export type AffiliatePartner=Omit<Assignment,'expected_version'|'reason'|'allowed_plan_version_ids'> & {
  id:number;version:number;allowed_plan_version_ids:string|number[];current_plan_version_id:number|null;status_reason?:string
+ username?:string;email?:string
  next_monthly_budget_fen?:number|null;budget_effective_month?:string;used_fen?:number;pending_fen?:number;net_reward_fen?:number;invites?:number
 }
 export type Commission={id:number;mode:Mode;status:string;plan_version_id?:number;target_reward_fen:number;approved_reward_fen:number;released_reward_fen:number;reclaimed_reward_fen:number;budget_month:string;budget_truncated_fen?:number;blocked_reason?:string;partner_id?:number;invitee_id?:number;source_id?:string;source_type?:string;cash_basis_fen?:number;face_value_fen?:number;activation_funding_id?:number;rule_snapshot?:string;created_at?:number}

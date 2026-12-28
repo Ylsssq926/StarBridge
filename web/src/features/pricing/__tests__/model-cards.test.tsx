@@ -477,8 +477,8 @@ describe('model cards', () => {
     )
   })
 
-  it('keeps task price ranges in their actual usage unit instead of the selected token unit', () => {
-    render(
+  it('shows task tier prices in their actual usage unit instead of the selected token unit', () => {
+    const { container } = render(
       <ModelCard
         model={pricingModel({
           billing_mode: 'tiered_expr',
@@ -493,9 +493,12 @@ describe('model cards', () => {
         tokenUnit='K'
       />
     )
-    expect(screen.getByText(/0.4.*0.8/)).toHaveTextContent(/0.4 – \$0.8/)
-    expect(screen.getByText(/^\/\s*s$/)).toBeVisible()
-    expect(screen.queryByText(/1K|1M/)).not.toBeInTheDocument()
+    // Each tier carries its own price so no unexplained range is shown.
+    expect(container).toHaveTextContent(/std\s*\$0\.4/)
+    expect(container).toHaveTextContent(/pro\s*\$0\.8/)
+    expect(container).toHaveTextContent(/\/\s*s/)
+    expect(container).not.toHaveTextContent(/0\.4 – \$0\.8/)
+    expect(container).not.toHaveTextContent(/1K|1M/)
   })
 
   it('hides a task usage price left at zero while another usage price is set', () => {
@@ -554,8 +557,8 @@ describe('model cards', () => {
     expect(screen.queryByText('Input')).not.toBeInTheDocument()
   })
 
-  it('shows a spaced task token range with its unit when an example price is present', () => {
-    render(
+  it('shows each task token tier price and localizes the example label', () => {
+    const { container } = render(
       <ModelCard
         model={pricingModel({
           billing_mode: 'tiered_expr',
@@ -573,10 +576,11 @@ describe('model cards', () => {
         tokenUnit='K'
       />
     )
-    expect(screen.getByText('$42 – $70').parentElement).toHaveTextContent(
-      '$42 – $70 / 1M token'
-    )
-    expect(screen.getByText(/480p · 5s ≈/)).toBeVisible()
+    expect(container).toHaveTextContent(/std\s*\$42/)
+    expect(container).toHaveTextContent(/pro\s*\$70/)
+    expect(container).toHaveTextContent(/\/\s*1M token/)
+    expect(container).not.toHaveTextContent(/\$42 – \$70/)
+    expect(screen.getByText(/480P · 5s ≈/)).toBeVisible()
   })
 
   it('keeps an unrecognized expression visible with the special billing message', () => {

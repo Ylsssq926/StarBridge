@@ -48,7 +48,15 @@ export function PartnersTable(props: { onGoToPlans: () => void }) {
   const hasSelectablePlan = planList.some((plan) => selectable(plan, now))
 
   const columns = [
-    { id: 'user', header: t('User'), cell: (ctx: { row: { original: AffiliatePartner } }) => <span className='font-medium'>#{ctx.row.original.user_id}</span> },
+    { id: 'user', header: t('User'), cell: (ctx: { row: { original: AffiliatePartner } }) => {
+      const user = ctx.row.original
+      return (
+        <div className='grid'>
+          <span className='font-medium'>{user.username ? `#${user.user_id} ${user.username}` : `#${user.user_id}`}</span>
+          {user.email ? <span className='text-muted-foreground text-xs'>{user.email}</span> : null}
+        </div>
+      )
+    } },
     { id: 'status', header: t('Status'), cell: (ctx: { row: { original: AffiliatePartner } }) => <Badge variant={ctx.row.original.status === 'active' ? 'default' : 'secondary'}>{statusName(ctx.row.original.status, t)}</Badge> },
     { id: 'current', header: t('Current plan'), cell: (ctx: { row: { original: AffiliatePartner } }) => {
       const current = planList.find((value) => value.id === ctx.row.original.current_plan_version_id)
