@@ -53,6 +53,17 @@ func GetAffiliateSelfPlans(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"items": plans})
 }
 
+// GetAffiliatePublicPlans exposes the currently enabled affiliate plans to the
+// public partner landing page. Read-only and free of any account data.
+func GetAffiliatePublicPlans(c *gin.Context) {
+	plans, err := model.ListAffiliatePlanCards(false)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"items": plans})
+}
+
 func SelectAffiliateSelfPlan(c *gin.Context) {
 	var request struct {
 		PlanVersionID   int64 `json:"plan_version_id"`

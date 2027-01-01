@@ -43,7 +43,6 @@ import type {
   AffiliateListResponse,
   AffiliatePlanCard,
   AffiliateCommissionRecord,
-  AffiliateSelectionRequest,
 } from './types'
 
 // ============================================================================
@@ -216,11 +215,6 @@ export async function getAffiliatePlans():Promise<AffiliateListResponse<Affiliat
 
 export async function applyAffiliatePlan(mode:string):Promise<AffiliateTransferResponse>{
  const res=await api.post('/api/affiliate/self/applications',{mode})
- return res.data
-}
-
-export async function selectAffiliatePlan(request:AffiliateSelectionRequest):Promise<AffiliateTransferResponse>{
- const res=await api.post('/api/affiliate/self/selection',request)
  return res.data
 }
 
