@@ -95,6 +95,11 @@ export function useTopNavLinks(): TopNavLink[] {
     }
   }
 
+  // Partner program (public landing page)
+  if (modules?.partner !== false) {
+    links.push({ title: t('Partner Program'), href: '/partner' })
+  }
+
   // About
   if (modules?.about !== false) {
     links.push({ title: t('About'), href: '/about' })

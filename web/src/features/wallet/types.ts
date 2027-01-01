@@ -303,11 +303,6 @@ export interface AffiliateSummaryResponse {
   data?: AffiliateSummary
 }
 
-export interface AffiliateSelectionRequest {
-  plan_version_id: number
-  expected_version: number
-}
-
 
 /**
  * User wallet data
