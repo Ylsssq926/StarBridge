@@ -59,19 +59,23 @@ export function PartnerPlans(props: { plans: Rules[] }) {
           </span>
         </div>
 
-        <div className='bg-card mt-10 overflow-hidden rounded-2xl border border-border'>
+        <div className='bg-card mt-10 overflow-x-auto rounded-2xl border border-border'>
           <table className='w-full text-left text-sm'>
             <thead>
               <tr className='text-muted-foreground border-b border-border text-[11px] tracking-wider uppercase'>
-                <th className='px-5 py-3 font-medium'>{t('Plan name')}</th>
-                <th className='px-5 py-3 font-medium'>{t('Commission rate')}</th>
+                <th className='px-3 py-3 font-medium sm:px-5'>
+                  {t('Plan name')}
+                </th>
+                <th className='px-3 py-3 font-medium sm:px-5'>
+                  {t('Commission rate')}
+                </th>
                 <th className='hidden px-5 py-3 font-medium md:table-cell'>
                   {t('Rules')}
                 </th>
                 <th className='hidden px-5 py-3 font-medium lg:table-cell'>
                   {t('Best for')}
                 </th>
-                <th className='px-5 py-3' />
+                <th className='px-3 py-3 sm:px-5' />
               </tr>
             </thead>
             <tbody>
@@ -83,7 +87,7 @@ export function PartnerPlans(props: { plans: Rules[] }) {
                     key={rules.mode}
                     className='hover:bg-muted/40 border-b border-border align-top transition-colors last:border-b-0'
                   >
-                    <td className='px-5 py-5'>
+                    <td className='px-3 py-4 sm:px-5 sm:py-5'>
                       <div className='flex items-center gap-3'>
                         {poster ? (
                           <img
@@ -104,7 +108,7 @@ export function PartnerPlans(props: { plans: Rules[] }) {
                         </div>
                       </div>
                     </td>
-                    <td className='px-5 py-5'>
+                    <td className='px-3 py-4 sm:px-5 sm:py-5'>
                       <span className='text-primary text-3xl leading-none font-semibold tabular-nums'>
                         {planHeadlineRate(rules)}
                       </span>
@@ -115,13 +119,16 @@ export function PartnerPlans(props: { plans: Rules[] }) {
                     <td className='text-muted-foreground hidden px-5 py-5 lg:table-cell'>
                       {t(meta.audienceKey)}
                     </td>
-                    <td className='px-5 py-5 text-right'>
+                    <td className='px-3 py-4 text-right sm:px-5 sm:py-5'>
                       <Link
                         to='/wallet'
-                        className='text-primary inline-flex items-center gap-1 text-sm font-medium whitespace-nowrap hover:underline'
+                        aria-label={t('Apply with this plan')}
+                        className='text-primary -m-2 inline-flex items-center justify-center gap-1 rounded-full p-2 text-sm font-medium whitespace-nowrap hover:underline sm:m-0 sm:p-0'
                       >
-                        {t('Apply with this plan')}
-                        <ArrowRight className='size-4' aria-hidden />
+                        <span className='hidden sm:inline'>
+                          {t('Apply with this plan')}
+                        </span>
+                        <ArrowRight className='size-5 sm:size-4' aria-hidden />
                       </Link>
                     </td>
                   </tr>
