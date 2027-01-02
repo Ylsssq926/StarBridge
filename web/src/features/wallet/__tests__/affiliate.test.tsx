@@ -26,8 +26,30 @@ const wrap = (children: ReactNode) =>
   )
 const props = { user: null, affiliateLink: 'https://example.com/sign-up?aff=123', onTransfer: vi.fn() }
 const plans = [
-  { mode: 'volume_first_funding', plan_key: 'volume_first_funding', version: 1, revision: 1, enabled: true, plan_version_id: 2, rules_json: '{}' },
-  { mode: 'quality_first_funding', plan_key: 'quality_first_funding', version: 1, revision: 1, enabled: true, plan_version_id: 1, rules_json: '{}' },
+  {
+    mode: 'volume_first_funding',
+    plan_key: 'volume_first_funding',
+    version: 1,
+    revision: 1,
+    enabled: true,
+    plan_version_id: 2,
+    rules_json: JSON.stringify({
+      mode: 'volume_first_funding',
+      volume: { minimum_fen: 2000, rate_bps: 1500, per_invitee_cap_fen: 1000, window_seconds: 2592000 },
+    }),
+  },
+  {
+    mode: 'quality_first_funding',
+    plan_key: 'quality_first_funding',
+    version: 1,
+    revision: 1,
+    enabled: true,
+    plan_version_id: 1,
+    rules_json: JSON.stringify({
+      mode: 'quality_first_funding',
+      quality: { minimum_fen: 2000, base_rate_bps: 800, upper_tier_minimum_fen: 20000, upper_rate_bps: 1000, per_invitee_cap_fen: 5000, window_seconds: 2592000 },
+    }),
+  },
 ]
 const emptySummary: AffiliateSummary = {
   partner: null,
@@ -62,12 +84,47 @@ it('applies with the selected plan instead of self-switching later', async () =>
   )
 })
 
-it('links the wallet card to the public partner page and posters', async () => {
+it('preselects the plan passed from the partner page', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(response({ items: plans }))
+  wrap(
+    <AffiliateRewardsCard
+      {...props}
+      summary={emptySummary}
+      initialAffiliatePlan='volume_first_funding'
+    />
+  )
+  await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(2))
+  expect(screen.getByRole('radio', { name: /New-customer first top-up/ })).toHaveAttribute('aria-checked', 'true')
+  expect(screen.getByText(/first single top-up of ¥20.00 earns 15%/)).toBeVisible()
+})
+
+it('explains the selected plan and shows enlargeable posters without sending applicants to /partner', async () => {
   vi.spyOn(api, 'get').mockResolvedValue(response({ items: plans }))
   wrap(<AffiliateRewardsCard {...props} summary={emptySummary} />)
-  expect(screen.getByRole('link', { name: /Partner Program/ })).toHaveAttribute('href', '/partner')
-  expect(screen.getByRole('link', { name: /View all 5 posters/ })).toHaveAttribute('href', '/partner#posters')
+  const user = userEvent.setup()
   await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(2))
+
+  // Selected plan shows its full rules inline (not a one-liner or a link away).
+  expect(screen.getByText(/earns 8%/)).toBeVisible()
+  expect(screen.getByText(/earns 10%/)).toBeVisible()
+  await user.click(screen.getByRole('radio', { name: /New-customer first top-up/ }))
+  expect(screen.getByText(/first single top-up of ¥20.00 earns 15%/)).toBeVisible()
+
+  // No detour links; the five recruitment posters are shown here and enlarge in place.
+  expect(screen.queryByRole('link', { name: /Partner Program/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /Full rules and posters/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /View all 5 posters/ })).toBeNull()
+  const posterButtons = screen
+    .getAllByRole('button')
+    .filter((button) => button.querySelector('img[src*="/brand/partner/"]'))
+  expect(posterButtons).toHaveLength(5)
+  await user.click(posterButtons[0])
+  const viewer = await screen.findByRole('dialog', { name: 'Recruitment cover' })
+  expect(within(viewer).getByText('Poster 1 of 5')).toBeVisible()
+  expect(within(viewer).getByRole('link', { name: /Save picture/ })).toHaveAttribute(
+    'href',
+    '/brand/partner/01-cover.webp'
+  )
 })
 
 it('shows the bound plan and does not offer self-selection to an active partner', () => {

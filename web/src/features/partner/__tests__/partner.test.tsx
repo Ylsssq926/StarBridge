@@ -8,9 +8,17 @@ import { api } from '@/lib/api'
 import { Partner } from '../index'
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: (props: { children?: ReactNode; className?: string; to?: string; hash?: string }) => (
+  Link: (props: {
+    children?: ReactNode
+    className?: string
+    to?: string
+    hash?: string
+    search?: Record<string, string>
+  }) => (
     <a
-      href={`${props.to ?? ''}${props.hash ? `#${props.hash}` : ''}`}
+      href={`${props.to ?? ''}${
+        props.search ? `?${new URLSearchParams(props.search).toString()}` : ''
+      }${props.hash ? `#${props.hash}` : ''}`}
       className={props.className}
     >
       {props.children}
@@ -83,7 +91,7 @@ const cards = [
 
 afterEach(() => vi.restoreAllMocks())
 
-it('renders the slim partner page: header links, plan table, poster marquee and wallet entry', async () => {
+it('renders the slim partner page: header links, plan cards, poster marquee and wallet entry', async () => {
   vi.spyOn(api, 'get').mockResolvedValue({
     data: { success: true, data: { items: cards, total: cards.length } },
   })
@@ -101,6 +109,17 @@ it('renders the slim partner page: header links, plan table, poster marquee and 
   expect(within(plans).getByText('8–10%')).toBeInTheDocument()
   expect(within(plans).getByText('15%')).toBeInTheDocument()
   expect(within(plans).getByText('5%')).toBeInTheDocument()
+  // Plans explain themselves in text; the posters live once, in the marquee below.
+  expect(within(plans).queryAllByRole('img')).toHaveLength(0)
+  // Each plan's apply link carries that plan into the wallet so the right one is preselected.
+  const applyLinks = within(plans).getAllByRole('link', { name: /Apply with this plan/ })
+  expect(applyLinks.map((link) => link.getAttribute('href'))).toEqual([
+    '/wallet?plan=quality_first_funding',
+    '/wallet?plan=volume_first_funding',
+    '/wallet?plan=consumption_window',
+  ])
+  // No FAQ repeating the plans/steps.
+  expect(screen.queryByRole('button', { name: /Can I pick more than one plan/ })).toBeNull()
   expect(api.get).toHaveBeenCalledWith('/api/affiliate/plans')
 })
 

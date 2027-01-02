@@ -59,6 +59,7 @@ import type {
 
 interface WalletProps {
   initialShowHistory?: boolean
+  initialAffiliatePlan?: string
 }
 
 export function Wallet(props: WalletProps) {
@@ -374,6 +375,7 @@ export function Wallet(props: WalletProps) {
               user={user}
               affiliateLink={affiliateLink}
               onTransfer={() => setTransferDialogOpen(true)}
+              initialAffiliatePlan={props.initialAffiliatePlan}
               complianceConfirmed={
                 topupInfo?.payment_compliance_confirmed !== false
               }
