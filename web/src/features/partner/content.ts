@@ -18,7 +18,6 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
 
-import { cny, day } from '@/features/affiliate-admin/lib/plan-form'
 import { parsePlanRules } from '@/features/affiliate-admin/lib/plan-summary'
 import type { Mode, Rules } from '@/features/affiliate-admin/types'
 
@@ -107,7 +106,6 @@ export const PARTNER_PLAN_ORDER: Mode[] = [
 type PartnerPlanMeta = {
   nameKey: string
   audienceKey: string
-  posterId: string
 }
 
 /** Public-facing names: the same words printed on the posters. */
@@ -115,17 +113,14 @@ export const PARTNER_PLAN_META: Record<Mode, PartnerPlanMeta> = {
   quality_first_funding: {
     nameKey: 'Big first top-up',
     audienceKey: 'Enterprise clients · big top-ups',
-    posterId: '02-big-topup',
   },
   volume_first_funding: {
     nameKey: 'New-customer first top-up',
     audienceKey: 'Community owners · creators',
-    posterId: '03-referral',
   },
   consumption_window: {
     nameKey: 'Spending rebate',
     audienceKey: 'Developers · studios · teams',
-    posterId: '04-consumption',
   },
 }
 
@@ -171,11 +166,6 @@ export function partnerPlanName(mode: string, t: TFunction): string {
   return meta ? t(meta.nameKey) : mode
 }
 
-export function partnerPlanPoster(mode: string): PartnerPoster | undefined {
-  const meta = PARTNER_PLAN_META[mode as Mode]
-  return meta ? PARTNER_POSTERS.find((poster) => poster.id === meta.posterId) : undefined
-}
-
 /** Headline rate printed big on the card, e.g. `8–10%`. */
 export function planHeadlineRate(rules: Rules): string {
   if (rules.mode === 'quality_first_funding') {
@@ -185,46 +175,6 @@ export function planHeadlineRate(rules: Rules): string {
     return `${rules.volume.rate_bps / 100}%`
   }
   return `${rules.consumption.rate_bps / 100}%`
-}
-
-/** One-liner used inside the wallet application block. */
-export function planShortLine(rules: Rules, t: TFunction, language?: string): string {
-  if (rules.mode === 'quality_first_funding') {
-    const terms = rules.quality
-    return t(
-      'First top-up of {{min}} within {{days}} days: {{base}}%; {{tier}} or more: {{upper}}%. Max {{cap}} per invitee.',
-      {
-        days: Math.round(terms.window_seconds / day),
-        min: cny(terms.minimum_fen, language),
-        base: terms.base_rate_bps / 100,
-        tier: cny(terms.upper_tier_minimum_fen, language),
-        upper: terms.upper_rate_bps / 100,
-        cap: cny(terms.per_invitee_cap_fen, language),
-      }
-    )
-  }
-  if (rules.mode === 'volume_first_funding') {
-    const terms = rules.volume
-    return t(
-      'First top-up of {{min}} within {{days}} days: {{rate}}%. Max {{cap}} per invitee.',
-      {
-        days: Math.round(terms.window_seconds / day),
-        min: cny(terms.minimum_fen, language),
-        rate: terms.rate_bps / 100,
-        cap: cny(terms.per_invitee_cap_fen, language),
-      }
-    )
-  }
-  const terms = rules.consumption
-  return t(
-    'First top-up of {{min}} activates the plan; spending within {{days}} days: {{rate}}%. Max {{cap}} per invitee.',
-    {
-      days: Math.round(terms.window_seconds / day),
-      min: cny(terms.activation_minimum_fen, language),
-      rate: terms.rate_bps / 100,
-      cap: cny(terms.per_invitee_cap_fen, language),
-    }
-  )
 }
 
 /** Turns the public plan endpoint payload into an ordered list of rules. */

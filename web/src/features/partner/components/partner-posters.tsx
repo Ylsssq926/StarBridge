@@ -16,14 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Dialog } from '@/components/dialog'
-import { Button } from '@/components/ui/button'
-
 import { PARTNER_POSTERS } from '../content'
+import { PosterLightbox } from './poster-lightbox'
 
 /**
  * The five partner-recruitment posters in an endless horizontal strip.
@@ -32,26 +29,6 @@ import { PARTNER_POSTERS } from '../content'
 export function PartnerPosters() {
   const { t } = useTranslation()
   const [active, setActive] = useState<number | null>(null)
-
-  const step = useCallback((delta: number) => {
-    setActive((current) =>
-      current == null
-        ? current
-        : (current + delta + PARTNER_POSTERS.length) % PARTNER_POSTERS.length
-    )
-  }, [])
-
-  useEffect(() => {
-    if (active == null) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowRight') step(1)
-      if (event.key === 'ArrowLeft') step(-1)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [active, step])
-
-  const current = active == null ? null : PARTNER_POSTERS[active]
 
   return (
     <section
@@ -99,50 +76,11 @@ export function PartnerPosters() {
         </div>
       </div>
 
-      {current ? (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setActive(null)
-          }}
-          title={t(current.titleKey)}
-          description={t('Poster {{index}} of {{total}}', {
-            index: (active ?? 0) + 1,
-            total: PARTNER_POSTERS.length,
-          })}
-          contentClassName='sm:max-w-2xl'
-          footer={
-            <div className='flex w-full items-center justify-between gap-2'>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                onClick={() => step(-1)}
-              >
-                <ChevronLeft className='size-4' aria-hidden />
-                {t('Previous poster')}
-              </Button>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                onClick={() => step(1)}
-              >
-                {t('Next poster')}
-                <ChevronRight className='size-4' aria-hidden />
-              </Button>
-            </div>
-          }
-        >
-          <img
-            src={current.src}
-            alt={t(current.altKey)}
-            width={960}
-            height={1280}
-            className='mx-auto max-h-[70vh] w-auto rounded-lg object-contain'
-          />
-        </Dialog>
-      ) : null}
+      <PosterLightbox
+        posters={PARTNER_POSTERS}
+        active={active}
+        onActiveChange={setActive}
+      />
     </section>
   )
 }

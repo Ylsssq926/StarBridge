@@ -16,16 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
 import { Dialog } from '@/components/dialog'
-import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PosterLightbox } from '@/features/partner/components/poster-lightbox'
 import { SHARE_POSTERS } from '@/features/partner/content'
-import { cn } from '@/lib/utils'
 
 interface AffiliateShareDialogProps {
   open: boolean
@@ -41,26 +39,6 @@ interface AffiliateShareDialogProps {
 export function AffiliateShareDialog(props: AffiliateShareDialogProps) {
   const { t } = useTranslation()
   const [zoom, setZoom] = useState<number | null>(null)
-
-  const step = useCallback((delta: number) => {
-    setZoom((current) =>
-      current == null
-        ? current
-        : (current + delta + SHARE_POSTERS.length) % SHARE_POSTERS.length
-    )
-  }, [])
-
-  useEffect(() => {
-    if (zoom == null) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowRight') step(1)
-      if (event.key === 'ArrowLeft') step(-1)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [zoom, step])
-
-  const zoomed = zoom == null ? null : SHARE_POSTERS[zoom]
 
   return (
     <>
@@ -126,60 +104,11 @@ export function AffiliateShareDialog(props: AffiliateShareDialogProps) {
         </div>
       </Dialog>
 
-      {zoomed ? (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setZoom(null)
-          }}
-          title={t(zoomed.titleKey)}
-          description={t('Poster {{index}} of {{total}}', {
-            index: (zoom ?? 0) + 1,
-            total: SHARE_POSTERS.length,
-          })}
-          contentClassName='sm:max-w-2xl'
-          footer={
-            <div className='flex w-full flex-wrap items-center justify-between gap-2'>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                onClick={() => step(-1)}
-              >
-                <ChevronLeft className='size-4' aria-hidden />
-                {t('Previous poster')}
-              </Button>
-              <a
-                href={zoomed.src}
-                download
-                className={cn(
-                  buttonVariants({ variant: 'outline', size: 'sm' })
-                )}
-              >
-                <Download className='size-4' aria-hidden />
-                {t('Save picture')}
-              </a>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                onClick={() => step(1)}
-              >
-                {t('Next poster')}
-                <ChevronRight className='size-4' aria-hidden />
-              </Button>
-            </div>
-          }
-        >
-          <img
-            src={zoomed.src}
-            alt={t(zoomed.altKey)}
-            width={1080}
-            height={1440}
-            className='mx-auto max-h-[70vh] w-auto rounded-lg object-contain'
-          />
-        </Dialog>
-      ) : null}
+      <PosterLightbox
+        posters={SHARE_POSTERS}
+        active={zoom}
+        onActiveChange={setZoom}
+      />
     </>
   )
 }

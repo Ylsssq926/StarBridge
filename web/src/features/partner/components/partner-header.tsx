@@ -20,7 +20,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-/** Slim header for /partner: one line of title, one lead, a few text links. */
+/** Slim header for /partner: title, primary CTA, a few in-page links. */
 export function PartnerHeader() {
   const { t } = useTranslation()
   return (
@@ -32,11 +32,6 @@ export function PartnerHeader() {
             'Recommend StarBridge. Get paid for it, with numbers you can follow.'
           )}
         </h1>
-        <p className='text-muted-foreground mt-3 max-w-2xl text-sm leading-relaxed'>
-          {t(
-            'Three plans, pick the one that fits the circle you already have. Every referral keeps its own record — what was earned, what is still pending, and how much is left to release.'
-          )}
-        </p>
         <nav
           aria-label={t('Partner Program')}
           className='mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm'
@@ -65,12 +60,6 @@ export function PartnerHeader() {
             className='text-muted-foreground hover:text-foreground'
           >
             {t('Four steps')}
-          </a>
-          <a
-            href='#faq'
-            className='text-muted-foreground hover:text-foreground'
-          >
-            {t('FAQ')}
           </a>
         </nav>
       </div>

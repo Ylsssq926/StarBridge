@@ -23,12 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { planSummary } from '@/features/affiliate-admin/lib/plan-summary'
 import type { Rules } from '@/features/affiliate-admin/types'
 
-import {
-  PARTNER_PLAN_META,
-  partnerPlanName,
-  partnerPlanPoster,
-  planHeadlineRate,
-} from '../content'
+import { PARTNER_PLAN_META, partnerPlanName, planHeadlineRate } from '../content'
 
 export function PartnerPlans(props: { plans: Rules[] }) {
   const { t, i18n } = useTranslation()
@@ -59,83 +54,44 @@ export function PartnerPlans(props: { plans: Rules[] }) {
           </span>
         </div>
 
-        <div className='bg-card mt-10 overflow-x-auto rounded-2xl border border-border'>
-          <table className='w-full text-left text-sm'>
-            <thead>
-              <tr className='text-muted-foreground border-b border-border text-[11px] tracking-wider uppercase'>
-                <th className='px-3 py-3 font-medium sm:px-5'>
-                  {t('Plan name')}
-                </th>
-                <th className='px-3 py-3 font-medium sm:px-5'>
-                  {t('Commission rate')}
-                </th>
-                <th className='hidden px-5 py-3 font-medium md:table-cell'>
-                  {t('Rules')}
-                </th>
-                <th className='hidden px-5 py-3 font-medium lg:table-cell'>
-                  {t('Best for')}
-                </th>
-                <th className='px-3 py-3 sm:px-5' />
-              </tr>
-            </thead>
-            <tbody>
-              {props.plans.map((rules, index) => {
-                const meta = PARTNER_PLAN_META[rules.mode]
-                const poster = partnerPlanPoster(rules.mode)
-                return (
-                  <tr
-                    key={rules.mode}
-                    className='hover:bg-muted/40 border-b border-border align-top transition-colors last:border-b-0'
-                  >
-                    <td className='px-3 py-4 sm:px-5 sm:py-5'>
-                      <div className='flex items-center gap-3'>
-                        {poster ? (
-                          <img
-                            src={poster.src}
-                            alt=''
-                            loading='lazy'
-                            className='w-10 rounded border border-border object-cover'
-                            style={{ aspectRatio: '3 / 4' }}
-                          />
-                        ) : null}
-                        <div>
-                          <p className='text-muted-foreground text-xs tabular-nums'>
-                            {String(index + 1).padStart(2, '0')}
-                          </p>
-                          <p className='text-base font-semibold whitespace-nowrap'>
-                            {partnerPlanName(rules.mode, t)}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className='px-3 py-4 sm:px-5 sm:py-5'>
-                      <span className='text-primary text-3xl leading-none font-semibold tabular-nums'>
-                        {planHeadlineRate(rules)}
-                      </span>
-                    </td>
-                    <td className='text-muted-foreground hidden max-w-md px-5 py-5 leading-relaxed md:table-cell'>
-                      {planSummary(rules, t, i18n.language)}
-                    </td>
-                    <td className='text-muted-foreground hidden px-5 py-5 lg:table-cell'>
+        <div className='mt-10 grid gap-4 md:grid-cols-3'>
+          {props.plans.map((rules, index) => {
+            const meta = PARTNER_PLAN_META[rules.mode]
+            return (
+              <article
+                key={rules.mode}
+                className='bg-card flex flex-col rounded-2xl border border-border p-5 sm:p-6'
+              >
+                <div className='flex items-start justify-between gap-4'>
+                  <div className='min-w-0'>
+                    <p className='text-muted-foreground text-xs tabular-nums'>
+                      {String(index + 1).padStart(2, '0')}
+                    </p>
+                    <h3 className='mt-1 text-lg font-semibold'>
+                      {partnerPlanName(rules.mode, t)}
+                    </h3>
+                    <p className='text-muted-foreground mt-1 text-xs'>
                       {t(meta.audienceKey)}
-                    </td>
-                    <td className='px-3 py-4 text-right sm:px-5 sm:py-5'>
-                      <Link
-                        to='/wallet'
-                        aria-label={t('Apply with this plan')}
-                        className='text-primary -m-2 inline-flex items-center justify-center gap-1 rounded-full p-2 text-sm font-medium whitespace-nowrap hover:underline sm:m-0 sm:p-0'
-                      >
-                        <span className='hidden sm:inline'>
-                          {t('Apply with this plan')}
-                        </span>
-                        <ArrowRight className='size-5 sm:size-4' aria-hidden />
-                      </Link>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                    </p>
+                  </div>
+                  <span className='text-primary shrink-0 text-3xl leading-none font-semibold tabular-nums'>
+                    {planHeadlineRate(rules)}
+                  </span>
+                </div>
+                <p className='text-muted-foreground mt-4 flex-1 text-sm leading-relaxed'>
+                  {planSummary(rules, t, i18n.language)}
+                </p>
+                <Link
+                  to='/wallet'
+                  search={{ plan: rules.mode }}
+                  className='text-primary mt-5 inline-flex items-center gap-1 text-sm font-medium hover:underline'
+                >
+                  {t('Apply with this plan')}
+                  <ArrowRight className='size-4' aria-hidden />
+                </Link>
+              </article>
+            )
+          })}
         </div>
 
         <p className='text-muted-foreground mt-6 text-xs'>
