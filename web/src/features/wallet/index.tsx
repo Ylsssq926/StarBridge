@@ -87,6 +87,8 @@ export function Wallet(props: WalletProps) {
   const [pendingPaymentTradeNo, setPendingPaymentTradeNo] = useState<
     string | null
   >(null)
+  const affiliateAnchorRef = useRef<HTMLDivElement>(null)
+  const affiliateScrollDoneRef = useRef(false)
 
   const { status } = useStatus()
   const { currency } = useSystemConfig()
@@ -314,6 +316,29 @@ export function Wallet(props: WalletProps) {
     []
   )
 
+  // The partner page sends people straight to the application section. Wait
+  // until the wallet cards above it finish loading, then land on the card
+  // instead of leaving them at the top of the wallet to hunt for it.
+  const wantsAffiliateAnchor =
+    Boolean(props.initialAffiliatePlan) ||
+    (typeof window !== 'undefined' &&
+      window.location.hash === '#affiliate-rewards')
+  useEffect(() => {
+    if (affiliateScrollDoneRef.current || !wantsAffiliateAnchor) return
+    if (userLoading || topupLoading || affiliateLoading) return
+    const timer = window.setTimeout(() => {
+      affiliateAnchorRef.current?.scrollIntoView({ block: 'start' })
+      affiliateScrollDoneRef.current = true
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [
+    wantsAffiliateAnchor,
+    userLoading,
+    topupLoading,
+    affiliateLoading,
+    showSubscriptionPanel,
+  ])
+
   return (
     <>
       <SectionPageLayout>
@@ -371,19 +396,26 @@ export function Wallet(props: WalletProps) {
               />
             </div>
 
-            <AffiliateRewardsCard
-              user={user}
-              affiliateLink={affiliateLink}
-              onTransfer={() => setTransferDialogOpen(true)}
-              initialAffiliatePlan={props.initialAffiliatePlan}
-              complianceConfirmed={
-                topupInfo?.payment_compliance_confirmed !== false
-              }
-              loading={affiliateLoading}
-              summary={affiliateSummary}
-              error={affiliateError}
-              onRetry={()=>void retryAffiliate()}
-            />
+            <div
+              ref={affiliateAnchorRef}
+              id='affiliate-rewards'
+              className='scroll-mt-24'
+            >
+              <AffiliateRewardsCard
+                key={props.initialAffiliatePlan ?? 'default'}
+                user={user}
+                affiliateLink={affiliateLink}
+                onTransfer={() => setTransferDialogOpen(true)}
+                initialAffiliatePlan={props.initialAffiliatePlan}
+                complianceConfirmed={
+                  topupInfo?.payment_compliance_confirmed !== false
+                }
+                loading={affiliateLoading}
+                summary={affiliateSummary}
+                error={affiliateError}
+                onRetry={()=>void retryAffiliate()}
+              />
+            </div>
           </div>
         </SectionPageLayout.Content>
       </SectionPageLayout>

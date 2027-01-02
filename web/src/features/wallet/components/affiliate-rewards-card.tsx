@@ -61,7 +61,9 @@ export function AffiliateRewardsCard(props: AffiliateRewardsCardProps) {
   const orderedPlans = [...(plans.data ?? [])].sort(
     (a, b) => PARTNER_PLAN_ORDER.indexOf(a.mode) - PARTNER_PLAN_ORDER.indexOf(b.mode)
   )
-  const selectedMode = mode || orderedPlans[0]?.mode || 'quality_first_funding'
+  const selectedMode = orderedPlans.some((plan) => plan.mode === mode)
+    ? mode
+    : orderedPlans[0]?.mode || 'quality_first_funding'
   const selectedCard = orderedPlans.find(
     (plan) => plan.mode === (application?.status === 'pending' ? application.mode : selectedMode)
   )

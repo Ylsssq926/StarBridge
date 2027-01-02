@@ -98,7 +98,10 @@ it('renders the slim partner page: header links, plan cards, poster marquee and 
   const { container } = wrap(<Partner />)
   expect(container.querySelector('.pp')).toBeInTheDocument()
   expect(container.querySelector('.pp')).not.toHaveAttribute('data-skin')
-  expect(screen.getByRole('link', { name: /Become a partner/ })).toHaveAttribute('href', '/wallet')
+  expect(screen.getByRole('link', { name: /Become a partner/ })).toHaveAttribute(
+    'href',
+    '/wallet#affiliate-rewards'
+  )
   // The marquee renders the five posters twice (seamless loop).
   expect(container.querySelectorAll('#posters .pp-marquee-track img')).toHaveLength(10)
 
@@ -114,9 +117,9 @@ it('renders the slim partner page: header links, plan cards, poster marquee and 
   // Each plan's apply link carries that plan into the wallet so the right one is preselected.
   const applyLinks = within(plans).getAllByRole('link', { name: /Apply with this plan/ })
   expect(applyLinks.map((link) => link.getAttribute('href'))).toEqual([
-    '/wallet?plan=quality_first_funding',
-    '/wallet?plan=volume_first_funding',
-    '/wallet?plan=consumption_window',
+    '/wallet?plan=quality_first_funding#affiliate-rewards',
+    '/wallet?plan=volume_first_funding#affiliate-rewards',
+    '/wallet?plan=consumption_window#affiliate-rewards',
   ])
   // No FAQ repeating the plans/steps.
   expect(screen.queryByRole('button', { name: /Can I pick more than one plan/ })).toBeNull()
