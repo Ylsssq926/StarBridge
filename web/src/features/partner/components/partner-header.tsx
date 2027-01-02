@@ -38,6 +38,7 @@ export function PartnerHeader() {
         >
           <Link
             to='/wallet'
+            hash='affiliate-rewards'
             className='text-primary inline-flex items-center gap-1 font-medium hover:underline'
           >
             {t('Become a partner')}

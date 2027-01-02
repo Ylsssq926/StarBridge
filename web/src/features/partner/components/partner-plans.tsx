@@ -84,6 +84,7 @@ export function PartnerPlans(props: { plans: Rules[] }) {
                 <Link
                   to='/wallet'
                   search={{ plan: rules.mode }}
+                  hash='affiliate-rewards'
                   className='text-primary mt-5 inline-flex items-center gap-1 text-sm font-medium hover:underline'
                 >
                   {t('Apply with this plan')}
